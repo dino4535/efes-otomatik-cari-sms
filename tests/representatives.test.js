@@ -83,6 +83,7 @@ test('temsilci performansı ciro, tahsilat, bakiye ve gecikmeyi hesaplar', () =>
   assert.equal(data.summary.overdue30, 1000);
   assert.equal(data.summary.avgCollectionDays, 14.8);
   assert.equal(data.summary.moneyTurnover, 0.64);
+  assert.equal(data.summary.balancePerCiro, 1.35);
 
   assert.equal(r1.dealerCount, 2);
   assert.equal(r1.debtorCount, 1);
@@ -93,6 +94,7 @@ test('temsilci performansı ciro, tahsilat, bakiye ve gecikmeyi hesaplar', () =>
   assert.equal(r1.overdue30, 0);
   assert.equal(r1.avgCollectionDays, 14.8);
   assert.equal(r1.moneyTurnover, 0.93);
+  assert.equal(r1.balancePerCiro, 0.71);
   assert.equal(r1.avgDebtPerDealer, 500);
   assert.equal(r1.avgOverduePerDealer, 0);
 
@@ -102,12 +104,14 @@ test('temsilci performansı ciro, tahsilat, bakiye ve gecikmeyi hesaplar', () =>
   assert.equal(r2.overdue30, 1000);
   assert.equal(r2.avgCollectionDays, null);
   assert.equal(r2.moneyTurnover, 0);
+  assert.equal(r2.balancePerCiro, null);
   assert.equal(r2.avgOverduePerDealer, 1000);
 
   assert.equal(unassigned.temsilci, 'Atanmamış');
   assert.equal(unassigned.dealerCount, 1);
   assert.equal(unassigned.ciro, 300);
   assert.equal(unassigned.collectionRate, 0);
+  assert.equal(unassigned.balancePerCiro, 1);
 });
 
 test('temsilci performansı top 10 listelerini bakiye ve gecikmeye göre sıralar', () => {
@@ -146,13 +150,16 @@ test('temsilci performans Excel çıktısı başlık, veri ve top 10 sayfası i�
   assert.equal(sheet.getCell('A1').value, 'Temsilci Performans Raporu');
   assert.match(sheet.getCell('A2').value, /Dönem: 01\.11\.2026 - 30\.11\.2026/);
   assert.equal(sheet.getCell('A5').value, 'Temsilci');
-  assert.equal(sheet.getCell('N5').value, 'Bayi Başı Ort. Gecikme');
+  assert.equal(sheet.getCell('M5').value, '1 TL Ciro İçin Bakiye');
+  assert.equal(sheet.getCell('O5').value, 'Bayi Başı Ort. Gecikme');
   assert.equal(sheet.getCell('A6').value, 'R1 (Temsilci 1)');
   assert.equal(sheet.getCell('D6').value, 1400);
   assert.equal(sheet.getCell('E6').value, 2400);
   assert.equal(sheet.getCell('F6').value, 171.4);
+  assert.equal(sheet.getCell('M6').value, 0.71);
   assert.equal(sheet.getCell('A9').value, 'TOPLAM');
   assert.equal(sheet.getCell('D9').value, 1700);
+  assert.equal(sheet.getCell('M9').value, 1.35);
 
   assert.equal(top.getCell('A1').value, 'En Yüksek Bakiyeli 10 Bayi');
   assert.equal(top.getCell('I1').value, 'En Gecikmiş 10 Bayi');

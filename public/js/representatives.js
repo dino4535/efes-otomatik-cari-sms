@@ -30,6 +30,9 @@
     kpiOverdueSub: el('repKpiOverdueSub'),
     kpiDays: el('repKpiDays'),
     kpiDaysSub: el('repKpiDaysSub'),
+    kpiBalancePerCiro: el('repKpiBalancePerCiro'),
+    kpiBalancePerCiroSub: el('repKpiBalancePerCiroSub'),
+    noteSummary: el('repNoteSummary'),
   };
 
   const state = {
@@ -66,6 +69,11 @@
   function turnover(value) {
     if (value === null || value === undefined) return '—';
     return `${turnoverFormat.format(Number(value))}x`;
+  }
+
+  function perCiro(value) {
+    if (value === null || value === undefined) return '—';
+    return `${turnoverFormat.format(Number(value))} TL`;
   }
 
   function repLabel(rep) {
@@ -128,6 +136,19 @@
     )} pay`;
     els.kpiDays.textContent = days(summary.avgCollectionDays);
     els.kpiDaysSub.textContent = `Dönüş hızı ${turnover(summary.moneyTurnover)}`;
+    els.kpiBalancePerCiro.textContent = perCiro(summary.balancePerCiro);
+    els.kpiBalancePerCiroSub.textContent =
+      summary.balancePerCiro === null || summary.balancePerCiro === undefined
+        ? 'Ciro olmadığı için hesaplanamadı'
+        : `Toplam bakiye ${money(summary.totalBalance)}`;
+
+    if (els.noteSummary) {
+      const averagePerCiro = summary.moneyTurnover > 0 ? 1 / summary.moneyTurnover : null;
+      els.noteSummary.innerHTML =
+        `Bu dönemde para dönüş hızı <strong>${turnover(summary.moneyTurnover)}</strong>. ` +
+        `Ortalama bakiye üzerinden 1 TL ciro için <strong>${perCiro(averagePerCiro)}</strong>, ` +
+        `dönem sonu toplam bakiyesi üzerinden <strong>${perCiro(summary.balancePerCiro)}</strong> cari bakiye taşındı.`;
+    }
   }
 
   function renderTable() {
@@ -140,7 +161,7 @@
       : '';
 
     if (!rows.length) {
-      els.body.innerHTML = '<tr><td colspan="13" class="empty-state">Filtrelere uyan temsilci bulunamadı.</td></tr>';
+      els.body.innerHTML = '<tr><td colspan="14" class="empty-state">Filtrelere uyan temsilci bulunamadı.</td></tr>';
       return;
     }
 
@@ -161,6 +182,7 @@
           <td class="num">${count(rep.overdueDealerCount)}</td>
           <td class="num">${days(rep.avgCollectionDays)}</td>
           <td class="num">${turnover(rep.moneyTurnover)}</td>
+          <td class="num">${perCiro(rep.balancePerCiro)}</td>
           <td class="num money">${money(rep.avgDebtPerDealer)}</td>
           <td class="num money">${money(rep.avgOverduePerDealer)}</td>
         </tr>
@@ -244,7 +266,7 @@
     setLoading(true);
     if (!force) {
       els.meta.textContent = 'Veriler yükleniyor…';
-      els.body.innerHTML = '<tr><td colspan="13" class="empty-state">Veriler yükleniyor…</td></tr>';
+      els.body.innerHTML = '<tr><td colspan="14" class="empty-state">Veriler yükleniyor…</td></tr>';
       els.topDebtBody.innerHTML = '<tr><td colspan="5" class="empty-state">Yükleniyor…</td></tr>';
       els.topOverdueBody.innerHTML = '<tr><td colspan="5" class="empty-state">Yükleniyor…</td></tr>';
     }
@@ -268,7 +290,7 @@
       if (force) App.toast('Temsilci performans verileri yenilendi.', 'success');
     } catch (error) {
       els.meta.textContent = `Veriler yüklenemedi: ${error.message}`;
-      els.body.innerHTML = `<tr><td colspan="13" class="empty-state">${App.escapeHtml(error.message)}</td></tr>`;
+      els.body.innerHTML = `<tr><td colspan="14" class="empty-state">${App.escapeHtml(error.message)}</td></tr>`;
       els.topDebtBody.innerHTML = `<tr><td colspan="5" class="empty-state">${App.escapeHtml(error.message)}</td></tr>`;
       els.topOverdueBody.innerHTML = `<tr><td colspan="5" class="empty-state">${App.escapeHtml(error.message)}</td></tr>`;
       App.toast(error.message, 'error');

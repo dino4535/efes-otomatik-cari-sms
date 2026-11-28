@@ -15,11 +15,12 @@ const HEADERS = [
   'Gecikmiş Cari',
   'Ort. Tahsilat (Gün)',
   'Para Dönüş Hızı',
+  '1 TL Ciro İçin Bakiye',
   'Bayi Başı Ort. Bakiye',
   'Bayi Başı Ort. Gecikme',
 ];
 
-const AMOUNT_COLUMNS = [4, 5, 7, 8, 9, 13, 14];
+const AMOUNT_COLUMNS = [4, 5, 7, 8, 9, 14, 15];
 const COUNT_COLUMNS = [2, 3, 10];
 const DATA_START_ROW = 6;
 const HEADER_ROW = 5;
@@ -116,7 +117,7 @@ function addPerformanceSheet(workbook, data) {
 
   fillSheetHeader(worksheet, data);
 
-  const widths = [30, 9, 9, 16, 16, 11, 16, 16, 16, 11, 14, 13, 17, 17];
+  const widths = [30, 9, 9, 16, 16, 11, 16, 16, 16, 11, 14, 13, 16, 17, 17];
   widths.forEach((width, index) => {
     worksheet.getColumn(index + 1).width = width;
   });
@@ -141,6 +142,9 @@ function addPerformanceSheet(workbook, data) {
       rep.moneyTurnover === null || rep.moneyTurnover === undefined
         ? null
         : Number(rep.moneyTurnover),
+      rep.balancePerCiro === null || rep.balancePerCiro === undefined
+        ? null
+        : Number(rep.balancePerCiro),
       Number(rep.avgDebtPerDealer || 0),
       Number(rep.avgOverduePerDealer || 0),
     ];
@@ -164,6 +168,9 @@ function addPerformanceSheet(workbook, data) {
         cell.alignment = { vertical: 'middle', horizontal: 'right' };
       } else if (columnNumber === 12) {
         cell.numFmt = '0.00"x"';
+        cell.alignment = { vertical: 'middle', horizontal: 'right' };
+      } else if (columnNumber === 13) {
+        cell.numFmt = '0.00" TL"';
         cell.alignment = { vertical: 'middle', horizontal: 'right' };
       }
     });
@@ -204,6 +211,9 @@ function addPerformanceSheet(workbook, data) {
     summary.moneyTurnover === null || summary.moneyTurnover === undefined
       ? null
       : Number(summary.moneyTurnover),
+    summary.balancePerCiro === null || summary.balancePerCiro === undefined
+      ? null
+      : Number(summary.balancePerCiro),
     Number(summary.avgDebtPerDealer || 0),
     Number(summary.avgOverduePerDealer || 0),
   ];
@@ -231,6 +241,9 @@ function addPerformanceSheet(workbook, data) {
       cell.alignment = { vertical: 'middle', horizontal: 'right' };
     } else if (columnNumber === 12) {
       cell.numFmt = '0.00"x"';
+      cell.alignment = { vertical: 'middle', horizontal: 'right' };
+    } else if (columnNumber === 13) {
+      cell.numFmt = '0.00" TL"';
       cell.alignment = { vertical: 'middle', horizontal: 'right' };
     }
   });

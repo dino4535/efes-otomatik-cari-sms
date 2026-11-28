@@ -101,6 +101,9 @@ function publicRep(rep) {
   const moneyTurnover = avgBalanceCents > 0
     ? rep.ciroCents / avgBalanceCents
     : null;
+  const balancePerCiro = rep.ciroCents > 0
+    ? rep.balanceCents / rep.ciroCents
+    : null;
   const avgDebtPerDealerCents = rep.dealerCount > 0
     ? rep.totalDebtCents / rep.dealerCount
     : null;
@@ -125,6 +128,7 @@ function publicRep(rep) {
     averageBalance: centsToTl(avgBalanceCents),
     avgCollectionDays: round1(avgCollectionDays),
     moneyTurnover: round2(moneyTurnover),
+    balancePerCiro: round2(balancePerCiro),
     avgDebtPerDealer: centsToTl(avgDebtPerDealerCents),
     avgOverduePerDealer: centsToTl(avgOverduePerDealerCents),
   };
@@ -298,6 +302,9 @@ function computeRepresentativePerformance({
       : null,
     moneyTurnover: averageBalanceCents > 0
       ? round2(totalCiroCents / averageBalanceCents)
+      : null,
+    balancePerCiro: totalCiroCents > 0
+      ? round2(totalEndingBalanceCents / totalCiroCents)
       : null,
     avgDebtPerDealer: dealerCount > 0 ? centsToTl(totalDebtCents / dealerCount) : 0,
     avgOverduePerDealer: dealerCount > 0 ? centsToTl(overdue30Cents / dealerCount) : 0,
