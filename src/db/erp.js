@@ -296,6 +296,58 @@ async function getStatementMovements({ branch, database, cariKod, startDate, end
  * daraltılır; GIB gibi ortak FISNO kullanan belgelerde diğer carilerin
  * kalemleri karışmaz.
  */
+/**
+ * Seçili şube ve tarih aralığındaki B faturalarının stok kalemlerini, fatura
+ * başına toplam kalem sayısıyla birlikte getirir. Yalnızca iskonto, katkı
+ * payı veya yatırım kelimesi içeren kalemler döner; böylece tüm kalemleri
+ * aynı özel türde olan faturalar toplu olarak sınıflandırılabilir.
+ */
+async function getInvoiceLineKinds({ branch, database, startDate, endDate }) {
+  const pool = await getPool({ database });
+  const request = pool.request();
+  request.input('branch', sql.SmallInt, branch);
+  request.input('startDate', sql.Date, startDate);
+  request.input('endDate', sql.Date, endDate);
+  const result = await request.query(`
+    WITH special_stocks AS (
+      SELECT STOK_KODU, MAX(STOK_ADI) AS STOK_ADI
+      FROM TBLSTSABIT WITH (NOLOCK)
+      WHERE STOK_ADI LIKE '%SKONTO%'
+         OR STOK_ADI LIKE '%KATKI%'
+         OR STOK_ADI LIKE '%YATIRIM%'
+      GROUP BY STOK_KODU
+    )
+    SELECT
+      CONVERT(varbinary(100), h.CARI_KOD) AS CARI_KOD_BYTES,
+      h.BELGE_NO,
+      f.FATKALEM_ADEDI AS LINE_COUNT,
+      CONVERT(varbinary(200), ss.STOK_ADI) AS STOK_ADI_BYTES
+    FROM TBLSTHAR s WITH (NOLOCK)
+    INNER JOIN special_stocks ss
+      ON ss.STOK_KODU = s.STOK_KODU
+    INNER JOIN TBLCAHAR h WITH (NOLOCK)
+      ON h.BELGE_NO = s.FISNO
+     AND h.CARI_KOD = s.STHAR_CARIKOD
+     AND h.SUBE_KODU = s.SUBE_KODU
+    OUTER APPLY (
+      SELECT TOP 1 f.FATKALEM_ADEDI
+      FROM TBLFATUIRS f WITH (NOLOCK)
+      WHERE f.FATIRS_NO = h.BELGE_NO
+        AND f.CARI_KODU = h.CARI_KOD
+        AND f.SUBE_KODU = h.SUBE_KODU
+    ) f
+    WHERE h.SUBE_KODU = @branch
+      AND h.TARIH >= @startDate
+      AND h.TARIH < DATEADD(day, 1, @endDate)
+      AND h.HAREKET_TURU = 'B'
+  `);
+  return result.recordset.map(({ CARI_KOD_BYTES, STOK_ADI_BYTES, ...row }) => ({
+    ...row,
+    CARI_KOD: decodeErpText(CARI_KOD_BYTES),
+    STOK_ADI: decodeErpText(STOK_ADI_BYTES),
+  }));
+}
+
 async function getInvoiceLines({ branch, database, cariKod, startDate, endDate }) {
   const pool = await getPool({ database });
   const request = pool.request();
@@ -707,6 +759,7 @@ module.exports = {
   getDealerBalances,
   getDealerRecord,
   getStatementMovements,
+  getInvoiceLineKinds,
   getInvoiceLines,
   getCustomerMovementsUntil,
   getStatementOpeningBalance,

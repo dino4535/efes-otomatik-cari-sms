@@ -2,6 +2,7 @@
   const canAging = can('aging.view');
   const canDetail = can('aging.detail');
   const canRep = can('representatives.view');
+  const canRevenue = can('revenue.view');
   const canStock = can('stock.view');
   const canStockLitre = can('stock.litre');
   const canSms = can('sms.view');
@@ -88,6 +89,13 @@
           <span class="desktop-icon-tile tile-rep"><svg class="app-icon" aria-hidden="true"><use href="#i-rep"/></svg></span>
           <strong>Temsilci Performansları</strong>
           <span class="desktop-icon-desc">Ciro, tahsilat, gecikme ve bakiye dönüş hızı</span>
+        </a>
+      <% } %>
+      <% if (canRevenue) { %>
+        <a class="desktop-icon" href="/bayi-ciro-analizi">
+          <span class="desktop-icon-tile tile-revenue"><svg class="app-icon" aria-hidden="true"><use href="#i-revenue"/></svg></span>
+          <strong>Bayi Ciro Analizi</strong>
+          <span class="desktop-icon-desc">Aylık ciro, tahsilat ve bakiye performansı</span>
         </a>
       <% } %>
       <% if (canStock) { %>

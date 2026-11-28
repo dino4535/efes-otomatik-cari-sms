@@ -65,6 +65,14 @@ router.get('/temsilciler', requirePermission('representatives.view'), async (req
   });
 });
 
+router.get('/bayi-ciro-analizi', requirePermission('revenue.view'), async (req, res) => {
+  return renderPage(res, 'dealer-revenue', {
+    layout: 'layout',
+    title: 'Bayi Ciro Analizi',
+    today: todayInIstanbul(),
+  });
+});
+
 router.get('/users', requirePermission('users.view'), async (req, res) => {
   const users = listUsers().map((user) => ({
     ...user,

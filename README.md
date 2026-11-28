@@ -1,6 +1,6 @@
 # Efes Cari Yaşlandırma, Temsilci Performansı ve SMS Yönetimi
 
-Kullanıcı bazlı şube ve SQL Server veritabanı seçimiyle salt okunur cari yaşlandırma, temsilci performansı ve stok raporu üreten; kullanıcı/yetki yönetimi, işlem kayıtları ve SMS gönderim altyapısı sunan yerel ağ uygulaması.
+Kullanıcı bazlı şube ve SQL Server veritabanı seçimiyle salt okunur cari yaşlandırma, temsilci performansı, bayi ciro analizi ve stok raporu üreten; kullanıcı/yetki yönetimi, işlem kayıtları ve SMS gönderim altyapısı sunan yerel ağ uygulaması.
 
 ## Özellikler
 
@@ -8,6 +8,9 @@ Kullanıcı bazlı şube ve SQL Server veritabanı seçimiyle salt okunur cari y
 - Yaşlandırma listesinde ve Excel çıktısında carinin ERP **plasiyer/temsilci** kodu ve açıklaması.
 - Temsilci performansları: seçilen dönem için temsilci başına ciro, tahsilat, tahsilat oranı, açık bakiye, 30+ gecikmiş tutar, ortalama tahsilat süresi, cari bakiye dönüş hızı, 1 TL ciro için taşınan bakiye, bayi başına ortalama bakiye/gecikme ve en yüksek/en gecikmiş 10 bayi.
 - Temsilci performans raporunu Excel (`.xlsx`) olarak indirme.
+- Bayi ciro analizi: seçilen yıl için bayi bazında Ocak–Aralık aylık ciro sütunları, yıllık ciro, tahsilat, tahsilat oranı, açık bakiye, 30+ gecikmiş tutar ve ortalama tahsilat süresi.
+- Bayi ciro analizinde devir, iskonto, yatırım ve iade faturalarını isteğe bağlı olarak ciroya dahil etme; varsayılan olarak hariç tutma.
+- Bayi ciro analizini Excel (`.xlsx`) olarak indirme.
 - Aynı gün fatura/tahsilat eşleştirmesi ve kalan tahsilatların en eski faturalara FIFO uygulanması.
 - Ayarlar ekranından ERP sunucu, port, kullanıcı ve şifre değiştirme; bağlantı testi.
 - Kullanıcı bazlı ERP veritabanı ve şube ataması; kullanıcılar bu değerleri değiştiremez, yalnızca sistem yöneticisi atayabilir.
@@ -153,7 +156,7 @@ node scripts/check-aging.js 2026-11-11
 
 ## Ana Ekran ve Bayi Cari Hareketleri
 
-Giriş sonrası açılan **Ana Ekran** (`/`), Windows masaüstü kısayollarına benzer ikonlarla cari yaşlandırma, temsilci performansları, bayi cari hareketleri, stok, SMS, kullanıcılar, ayarlar ve işlem kayıtları ekranlarına hızlı erişim sağlar. Üst bölümde toplam açık borç, 30+ gecikmiş tutar, borçlu cari sayısı ve bugünkü SMS adedi özetlenir.
+Giriş sonrası açılan **Ana Ekran** (`/`), Windows masaüstü kısayollarına benzer ikonlarla cari yaşlandırma, temsilci performansları, bayi ciro analizi, bayi cari hareketleri, stok, SMS, kullanıcılar, ayarlar ve işlem kayıtları ekranlarına hızlı erişim sağlar. Üst bölümde toplam açık borç, 30+ gecikmiş tutar, borçlu cari sayısı ve bugünkü SMS adedi özetlenir.
 
 Uygulamada sol menü yoktur. Tüm ekranlara üst çubuktaki **Uygulamalar** başlat menüsünden veya ana ekrandaki masaüstü ikonlarından geçilir. Başlat menüsü `Alt+U` ile açılıp kapanır; dışarı tıklamak veya `Esc` kapatır. Üst çubukta ayrıca kullanıcı, ERP veritabanı ve şube bilgisi görünür.
 
@@ -216,6 +219,39 @@ API uçları (oturumdaki kullanıcının veritabanı/şube kapsamıyla):
   - `GET /api/representatives?startDate=2026-11-01&endDate=2026-11-30`
   - `POST /api/representatives/refresh` gövde: `{ "startDate": "...", "endDate": "..." }`
   - `GET /api/representatives/export.xlsx?startDate=&endDate=`
+
+## Bayi Ciro Analizi
+
+**Bayi Ciro Analizi** (`/bayi-ciro-analizi`) ekranı, seçilen yıl için bayi bazında aylık ciroyu Ocak–Aralık sütunları halinde yan yana gösterir. Sağ tarafta yıllık ciro ve tahsilat performansı yer alır.
+
+### Ciro kuralları
+
+Varsayılan ciro, **normal satış faturaları** ile **işletme katkı payı** faturalarını içerir. Aşağıdaki kalemler varsayılan olarak hariçtir ve tablonun üzerindeki işaretlerle ciroya dahil edilebilir:
+
+- **Devirler:** `A` hareketleri. Dahil edildiğinde devir tutarı ilgili aya eklenir.
+- **İskonto faturaları:** Tüm stok kalemleri **İSKONTO** olan `B` faturaları. Dahil edildiğinde fatura tutarı ciroya eklenir.
+- **Yatırım faturaları:** Tüm stok kalemleri **YATIRIM KATKI PAYI** olan `B` faturaları (BERMER2026’da `Y002`). Dahil edildiğinde fatura tutarı ciroya eklenir.
+- **İade faturaları:** `C` hareketleri. Dahil edildiğinde iade tutarı cirodan düşülür.
+
+Bir faturada normal stok kalemi de varsa fatura normal satış olarak değerlendirilir. Ciro dışındaki `D/G/K` tahsilat hareketleri ciroya dahil edilmez.
+
+### Tahsilat performansı
+
+- **Tahsilat:** Yıl içindeki nakit, çek ve kart/havale (`D/G/K`) tahsilatlarının net toplamı.
+- **Tahsilat %:** Yıllık tahsilat ÷ yıllık ciro. Ciro sıfır veya negatifse boş bırakılır.
+- **Açık Bakiye / 30+ Gecikmiş:** Seçilen yıl sonu, cari yılda bugün itibarıyla yaşlandırma motorundan hesaplanır.
+- **Ort. Tahsilat:** Yıl içinde kapanan fatura/tahsilat eşleşmelerinde fatura tarihi ile tahsilatın efektif tarihi arasındaki gün farkının tutarla ağırlıklı ortalaması. Çeklerde vade tarihi esas alınır.
+
+### Ekran ve dışa aktarma
+
+- Yıl seçimi, cari/temsilci araması ve temsilci filtresi; 50 kayıt sayfalama.
+- Aylık ciro sütunları; cari yılda henüz gelmemiş aylar boş gösterilir.
+- Excel çıktısında aylık ciro, yıllık ciro, tahsilat, tahsilat oranı, açık bakiye, 30+ gecikmiş ve ortalama tahsilat sütunları bulunur.
+- Liste için `revenue.view`, Excel çıktısı için `revenue.export` yetkisi gerekir. Excel indirme `revenue.export` olarak işlem kaydına yazılır.
+- API:
+  - `GET /api/dealer-revenue?year=2026&devir=0&iskonto=0&yatirim=0&iade=0`
+  - `POST /api/dealer-revenue/refresh` gövde: `{ "year": 2026, "devir": "0", "iskonto": "0", "yatirim": "0", "iade": "0" }`
+  - `GET /api/dealer-revenue/export.xlsx?year=2026&devir=0&iskonto=0&yatirim=0&iade=0`
 
 ## Stok Durumu
 
@@ -304,6 +340,8 @@ Yönetici rolü tüm yetkilere sahiptir. Kullanıcı rolüne aşağıdaki yetkil
 - `aging.export`: Yaşlandırma raporunu Excel olarak indirme
 - `representatives.view`: Temsilci performansları listesi
 - `representatives.export`: Temsilci performans raporunu Excel olarak indirme
+- `revenue.view`: Bayi ciro analizi listesi
+- `revenue.export`: Bayi ciro analizini Excel olarak indirme
 - `stock.view`: Stok durumu listesi ve stok hareketleri
 - `stock.export`: Stok durumu raporunu Excel olarak indirme
 - `stock.litre`: Ortak stok litre tanımlarını görüntüleme ve düzenleme
@@ -413,7 +451,7 @@ npm test
 node scripts/check-aging.js
 ```
 
-`npm test`, yaşlandırma eşleştirme ve kova sınırlarını, Excel çıktısını, kullanıcı kapsamını, cari ekstresi hesaplamalarını, kredi kartı tahsilatı türünü, iskonto/işletme katkı payı fatura alt türlerini, tür bazlı özeti, fonlama/mevduat faizi hesabını, stok birim dönüşümü/ürün adından litre çıkarımı/manuel litre girişi/ambalaj filtresi/FIFO yaşı/Excel çıktısını ve temsilci performansı ciro/tahsilat/bakiye/gecikme/cari bakiye dönüş hızı/Top 10/Excel hesaplarını kapsayan birim testlerini çalıştırır. `check-aging.js` gerçek ERP verisiyle kontrol toplamını doğrular; ERP erişimi gerektirir.
+`npm test`, yaşlandırma eşleştirme ve kova sınırlarını, Excel çıktısını, kullanıcı kapsamını, cari ekstresi hesaplamalarını, kredi kartı tahsilatı türünü, iskonto/işletme katkı payı fatura alt türlerini, tür bazlı özeti, fonlama/mevduat faizi hesabını, stok birim dönüşümü/ürün adından litre çıkarımı/manuel litre girişi/ambalaj filtresi/FIFO yaşı/Excel çıktısını, temsilci performansı ciro/tahsilat/bakiye/gecikme/cari bakiye dönüş hızı/Top 10/Excel hesaplarını ve bayi ciro analizi aylık ciro/devir/iskonto/yatırım/iade/tahsilat/Excel hesaplarını kapsayan birim testlerini çalıştırır. `check-aging.js` gerçek ERP verisiyle kontrol toplamını doğrular; ERP erişimi gerektirir.
 
 ## Dizin Yapısı
 
@@ -437,6 +475,7 @@ tests/aging.test.js      Yaşlandırma birim testleri
 tests/ledger.test.js     Cari ekstresi birim testleri
 tests/stock.test.js      Stok hesaplama ve Excel birim testleri
 tests/representatives.test.js  Temsilci performansı ve Excel birim testleri
+tests/dealerRevenue.test.js    Bayi ciro analizi ve Excel birim testleri
 data/app.db              Yerel uygulama veritabanı (git'e girmez)
 ```
 

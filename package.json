@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node --test tests/aging.test.js tests/aging-export.test.js tests/user-scope.test.js tests/ledger.test.js tests/stock.test.js tests/representatives.test.js",
+    "test": "node --test tests/aging.test.js tests/aging-export.test.js tests/user-scope.test.js tests/ledger.test.js tests/stock.test.js tests/representatives.test.js tests/dealerRevenue.test.js",
     "backup": "node scripts/backup.js"
   },
   "engines": {

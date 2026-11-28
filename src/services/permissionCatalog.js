@@ -6,6 +6,8 @@ const PERMISSIONS = [
   { key: 'aging.export', label: 'Raporu Excel olarak indir', group: 'Cari Yaşlandırma' },
   { key: 'representatives.view', label: 'Temsilci performanslarını görüntüle', group: 'Temsilci Performansları' },
   { key: 'representatives.export', label: 'Temsilci performans raporunu Excel olarak indir', group: 'Temsilci Performansları' },
+  { key: 'revenue.view', label: 'Bayi ciro analizini görüntüle', group: 'Bayi Ciro Analizi' },
+  { key: 'revenue.export', label: 'Bayi ciro analizini Excel olarak indir', group: 'Bayi Ciro Analizi' },
   { key: 'stock.view', label: 'Stok durumunu görüntüle', group: 'Stok' },
   { key: 'stock.export', label: 'Stok raporunu Excel olarak indir', group: 'Stok' },
   { key: 'stock.litre', label: 'Ortak stok litre tanımlarını düzenle', group: 'Stok' },
@@ -21,7 +23,7 @@ const PERMISSIONS = [
 
 const ROLE_DEFAULTS = {
   admin: PERMISSIONS.map((p) => p.key),
-  user: ['aging.view', 'aging.detail', 'aging.export', 'representatives.view', 'representatives.export', 'stock.view', 'stock.export', 'sms.view'],
+  user: ['aging.view', 'aging.detail', 'aging.export', 'representatives.view', 'representatives.export', 'revenue.view', 'revenue.export', 'stock.view', 'stock.export', 'sms.view'],
 };
 
 const ALL_PERMISSION_KEYS = PERMISSIONS.map((p) => p.key);
