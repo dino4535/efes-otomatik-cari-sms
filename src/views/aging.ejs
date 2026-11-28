@@ -78,7 +78,13 @@
   <div class="filters">
     <label class="field field-inline">
       <span>Ara</span>
-      <input type="search" id="filterSearch" placeholder="Cari kodu, isim veya telefon">
+      <input type="search" id="filterSearch" placeholder="Cari kodu, isim, temsilci veya telefon">
+    </label>
+    <label class="field field-inline">
+      <span>Temsilci</span>
+      <select id="filterRep">
+        <option value="">Tümü</option>
+      </select>
     </label>
     <label class="field field-inline">
       <span>Rapor Tarihi</span>
@@ -129,6 +135,7 @@
       <thead>
         <tr>
           <th>Cari</th>
+          <th>Temsilci</th>
           <th>Telefon</th>
           <th class="num">Toplam Borç</th>
           <th class="num">0-14</th>
@@ -143,7 +150,7 @@
         </tr>
       </thead>
       <tbody id="agingBody">
-        <tr><td colspan="12" class="empty-state">Veriler yükleniyor…</td></tr>
+        <tr><td colspan="13" class="empty-state">Veriler yükleniyor…</td></tr>
       </tbody>
     </table>
   </div>

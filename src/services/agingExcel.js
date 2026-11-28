@@ -5,6 +5,7 @@ const ExcelJS = require('exceljs');
 const HEADERS = [
   'Cari Kod',
   'Cari İsim',
+  'Temsilci',
   'Telefon',
   'Toplam Açık Borç',
   '0-14 Gün',
@@ -19,7 +20,7 @@ const HEADERS = [
   'Cari Bakiye',
 ];
 
-const AMOUNT_COLUMNS = [4, 5, 6, 7, 8, 9, 10, 11, 14];
+const AMOUNT_COLUMNS = [5, 6, 7, 8, 9, 10, 11, 12, 15];
 const DATA_START_ROW = 6;
 const HEADER_ROW = 5;
 const LAST_COLUMN = HEADERS.length;
@@ -116,7 +117,7 @@ function buildAgingWorkbook(data) {
     cell.border = thinBorder;
   });
 
-  const columnWidths = [14, 42, 16, 16, 12, 12, 12, 12, 12, 12, 14, 12, 20, 16];
+  const columnWidths = [14, 42, 28, 16, 16, 12, 12, 12, 12, 12, 12, 14, 12, 20, 16];
   columnWidths.forEach((width, index) => {
     worksheet.getColumn(index + 1).width = width;
   });
@@ -127,6 +128,7 @@ function buildAgingWorkbook(data) {
     row.values = [
       customer.cariKod,
       customer.cariIsim,
+      customer.temsilci || '',
       customer.phone || customer.rawPhone || '',
       Number(customer.totalDebt || 0),
       Number(customer.buckets?.d0_14 || 0),
@@ -150,20 +152,20 @@ function buildAgingWorkbook(data) {
       if (AMOUNT_COLUMNS.includes(columnNumber)) {
         cell.numFmt = '#,##0.00;[Red]-#,##0.00';
         cell.alignment = { vertical: 'middle', horizontal: 'right' };
-      } else if (columnNumber === 12) {
+      } else if (columnNumber === 13) {
         cell.numFmt = '0';
         cell.alignment = { vertical: 'middle', horizontal: 'right' };
-      } else if (columnNumber === 13) {
+      } else if (columnNumber === 14) {
         cell.numFmt = 'dd.mm.yyyy';
         cell.alignment = { vertical: 'middle', horizontal: 'center' };
       }
     });
 
     if (Number(customer.overdue30 || 0) > 0) {
-      row.getCell(11).font = { size: 10, bold: true, color: { argb: 'FFC0392B' } };
+      row.getCell(12).font = { size: 10, bold: true, color: { argb: 'FFC0392B' } };
     }
     if (Number(customer.oldestDays || 0) >= 31) {
-      row.getCell(12).font = { size: 10, bold: true, color: { argb: 'FFC0392B' } };
+      row.getCell(13).font = { size: 10, bold: true, color: { argb: 'FFC0392B' } };
     }
     if (index % 2 === 1) {
       row.eachCell({ includeEmpty: true }, (cell) => {
@@ -189,9 +191,9 @@ function buildAgingWorkbook(data) {
   for (const columnNumber of AMOUNT_COLUMNS) {
     totalsRow.getCell(columnNumber).value = totalCell(columnNumber);
   }
-  totalsRow.getCell(11).value = totalCell(11);
-  totalsRow.getCell(12).value = hasData
-    ? { formula: `MAX(L${DATA_START_ROW}:L${lastDataRow})` }
+  totalsRow.getCell(12).value = totalCell(12);
+  totalsRow.getCell(13).value = hasData
+    ? { formula: `MAX(M${DATA_START_ROW}:M${lastDataRow})` }
     : 0;
 
   totalsRow.eachCell({ includeEmpty: true }, (cell, columnNumber) => {
@@ -202,10 +204,10 @@ function buildAgingWorkbook(data) {
       top: { style: 'medium', color: { argb: 'FF1F4E78' } },
     };
     cell.alignment = { vertical: 'middle', horizontal: 'left' };
-    if (AMOUNT_COLUMNS.includes(columnNumber) || columnNumber === 11) {
+    if (AMOUNT_COLUMNS.includes(columnNumber) || columnNumber === 12) {
       cell.numFmt = '#,##0.00;[Red]-#,##0.00';
       cell.alignment = { vertical: 'middle', horizontal: 'right' };
-    } else if (columnNumber === 12) {
+    } else if (columnNumber === 13) {
       cell.numFmt = '0';
       cell.alignment = { vertical: 'middle', horizontal: 'right' };
     }

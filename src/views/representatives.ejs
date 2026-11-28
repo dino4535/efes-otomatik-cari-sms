@@ -1,0 +1,176 @@
+<%
+  const canExport = can('representatives.export');
+%>
+<div class="page-head" data-today="<%= today %>">
+  <div>
+    <h2>Temsilci Performansları</h2>
+    <p class="muted">
+      Veritabanı <%= erpDatabase %> · Şube <%= branch %> · Ciro, tahsilat, bakiye, gecikme ve tahsilat hızı
+    </p>
+  </div>
+  <div class="page-actions">
+    <button type="button" class="btn btn-primary" id="repRefresh">
+      <span class="btn-icon">↻</span> Verileri Yenile
+    </button>
+    <% if (canExport) { %>
+      <a class="btn btn-ghost" id="repExport" href="/api/representatives/export.xlsx">Excel İndir</a>
+    <% } %>
+  </div>
+</div>
+
+<div class="kpi-grid rep-kpis">
+  <article class="kpi-card">
+    <span class="kpi-label">Temsilci</span>
+    <strong class="kpi-value" id="repKpiCount">—</strong>
+    <span class="kpi-sub" id="repKpiCountSub">Hesaplanıyor…</span>
+  </article>
+  <article class="kpi-card">
+    <span class="kpi-label">Dönem Cirosu</span>
+    <strong class="kpi-value" id="repKpiCiro">—</strong>
+    <span class="kpi-sub" id="repKpiCiroSub">Fatura − iade</span>
+  </article>
+  <article class="kpi-card">
+    <span class="kpi-label">Tahsilat</span>
+    <strong class="kpi-value" id="repKpiTahsilat">—</strong>
+    <span class="kpi-sub" id="repKpiTahsilatSub">Nakit, çek ve kart</span>
+  </article>
+  <article class="kpi-card kpi-danger">
+    <span class="kpi-label">30+ Gecikmiş</span>
+    <strong class="kpi-value" id="repKpiOverdue">—</strong>
+    <span class="kpi-sub" id="repKpiOverdueSub">Hesaplanıyor…</span>
+  </article>
+  <article class="kpi-card kpi-muted">
+    <span class="kpi-label">Ort. Tahsilat</span>
+    <strong class="kpi-value" id="repKpiDays">—</strong>
+    <span class="kpi-sub" id="repKpiDaysSub">Fatura → tahsilat</span>
+  </article>
+</div>
+
+<div class="card filter-card">
+  <div class="filters">
+    <label class="field field-inline">
+      <span>Başlangıç</span>
+      <input type="date" id="repStartDate" value="<%= today.slice(0, 7) %>-01">
+    </label>
+    <label class="field field-inline">
+      <span>Bitiş</span>
+      <input type="date" id="repEndDate" value="<%= today %>">
+    </label>
+    <label class="field field-inline">
+      <span>Ara</span>
+      <input type="search" id="repSearch" placeholder="Temsilci, cari kodu veya isim">
+    </label>
+    <label class="field field-inline">
+      <span>Temsilci</span>
+      <select id="repFilter">
+        <option value="">Tümü</option>
+      </select>
+    </label>
+    <button type="button" class="btn btn-ghost btn-sm" id="repReset">Filtreleri Temizle</button>
+  </div>
+  <div class="filter-meta">
+    <span id="repMeta">Veriler yükleniyor…</span>
+  </div>
+</div>
+
+<div class="card">
+  <div class="table-toolbar">
+    <div>
+      <strong id="repTableCount">0 temsilci</strong>
+      <span class="muted" id="repTableSummary"></span>
+    </div>
+    <div class="toolbar-note">
+      <span class="dot dot-green"></span> Ciro / tahsilat
+      <span class="dot dot-red"></span> 30+ gecikmiş
+      <span class="muted">· Para dönüş hızı = ciro ÷ ortalama bakiye</span>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table class="data-table rep-table">
+      <thead>
+        <tr>
+          <th>Temsilci</th>
+          <th class="num">Cari</th>
+          <th class="num">Borçlu</th>
+          <th class="num">Ciro</th>
+          <th class="num">Tahsilat</th>
+          <th class="num">Tahsilat %</th>
+          <th class="num">Açık Bakiye</th>
+          <th class="num">30+ Gecikmiş</th>
+          <th class="num">Gecikmiş Cari</th>
+          <th class="num">Ort. Tahsilat</th>
+          <th class="num">Dönüş Hızı</th>
+          <th class="num">Bayi Başı Bakiye</th>
+          <th class="num">Bayi Başı Gecikme</th>
+        </tr>
+      </thead>
+      <tbody id="repBody">
+        <tr><td colspan="13" class="empty-state">Veriler yükleniyor…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="rep-top-grid">
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h3>En Yüksek Bakiyeli 10 Bayi</h3>
+        <p class="muted">Açık borcu en yüksek cariler</p>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table compact">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Cari</th>
+            <th>Temsilci</th>
+            <th class="num">Açık Bakiye</th>
+            <th class="num">30+</th>
+          </tr>
+        </thead>
+        <tbody id="repTopDebtBody">
+          <tr><td colspan="5" class="empty-state">Yükleniyor…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h3>En Gecikmiş 10 Bayi</h3>
+        <p class="muted">30+ gün gecikmiş tutarı en yüksek cariler</p>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table compact">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Cari</th>
+            <th>Temsilci</th>
+            <th class="num">30+ Gecikmiş</th>
+            <th class="num">En Yaşlı</th>
+          </tr>
+        </thead>
+        <tbody id="repTopOverdueBody">
+          <tr><td colspan="5" class="empty-state">Yükleniyor…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<div class="card rep-note-card">
+  <p class="hint">
+    Ciro, dönem içindeki B faturalarının net borcundan C iade faturalarının net alacağı düşülerek hesaplanır.
+    Tahsilat; nakit, çek ve kart hareketlerinin net alacağıdır. Ortalama tahsilat süresi, dönem içinde kapanan
+    fatura/tahsilat eşleşmelerinde tahsilatın efektif tarihi ile fatura tarihi arasındaki gün farkının tutarla
+    ağırlıklı ortalamasıdır. Çeklerde vade tarihi esas alınır.
+  </p>
+</div>
+
+<script src="/public/js/representatives.js" defer></script>

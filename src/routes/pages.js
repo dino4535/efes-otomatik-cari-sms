@@ -57,6 +57,14 @@ router.get('/aging', requirePermission('aging.view'), async (req, res) => {
   });
 });
 
+router.get('/temsilciler', requirePermission('representatives.view'), async (req, res) => {
+  return renderPage(res, 'representatives', {
+    layout: 'layout',
+    title: 'Temsilci Performansları',
+    today: todayInIstanbul(),
+  });
+});
+
 router.get('/users', requirePermission('users.view'), async (req, res) => {
   const users = listUsers().map((user) => ({
     ...user,

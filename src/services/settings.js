@@ -4,6 +4,7 @@ const { db, getSetting, setSetting } = require('../db/sqlite');
 const { closePool } = require('../db/erp');
 const { invalidateAgingCache } = require('./aging');
 const { invalidateLedgerCache } = require('./customerLedger');
+const { invalidateRepresentativeCache } = require('./representatives');
 
 const SETTINGS_DEFINITION = {
   'app.company_name': { type: 'string', max: 100 },
@@ -119,6 +120,7 @@ function updateSettings(updates, userId = null) {
   )) {
     invalidateAgingCache();
     invalidateLedgerCache();
+    invalidateRepresentativeCache();
   }
   if (changed.some((item) => item.key.startsWith(ERP_SETTING_PREFIX))) {
     // Sunucu/şifre değiştiğinde eski bağlantı havuzlarını kapat.

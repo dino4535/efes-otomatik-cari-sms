@@ -21,6 +21,14 @@ function centsToTl(cents) {
   return Math.round(Number(cents || 0)) / 100;
 }
 
+function representativeLabel(customer = {}) {
+  const code = String(customer.PLASIYER_KODU || '').trim();
+  const name = String(customer.PLASIYER_ADI || '').trim();
+  if (!code) return name || null;
+  if (!name || name === code) return code;
+  return `${code} (${name})`;
+}
+
 function byDateThenId(a, b) {
   return a.date.localeCompare(b.date) || (a.id - b.id);
 }
@@ -273,6 +281,9 @@ function computeCustomer({ customer, movements, asOf, toleranceCents = 0, includ
   return {
     cariKod: customer.CARI_KOD,
     cariIsim: customer.CARI_ISIM || customer.CARI_KOD,
+    temsilciKod: customer.PLASIYER_KODU || null,
+    temsilciAdi: customer.PLASIYER_ADI || null,
+    temsilci: representativeLabel(customer),
     rawPhone: customer.CARI_TEL || customer.GSM1 || customer.GSM2 || null,
     phone: normalizePhone(customer.CARI_TEL || customer.GSM1 || customer.GSM2),
     email: customer.EMAIL || null,
@@ -321,6 +332,9 @@ function toPublicCustomer(customer, detail = false) {
   const base = {
     cariKod: customer.cariKod,
     cariIsim: customer.cariIsim,
+    temsilciKod: customer.temsilciKod,
+    temsilciAdi: customer.temsilciAdi,
+    temsilci: customer.temsilci,
     phone: customer.phone,
     rawPhone: customer.rawPhone,
     email: customer.email,
@@ -557,4 +571,5 @@ module.exports = {
   computeCustomer,
   toPublicCustomer,
   centsToTl,
+  representativeLabel,
 };

@@ -106,6 +106,7 @@ router.get('/export.csv', requirePermission('aging.export'), async (req, res) =>
   const headers = [
     'Cari Kod',
     'Cari İsim',
+    'Temsilci',
     'Telefon',
     'Toplam Açık Borç',
     '0-14 Gün',
@@ -128,6 +129,7 @@ router.get('/export.csv', requirePermission('aging.export'), async (req, res) =>
     lines.push([
       customer.cariKod,
       customer.cariIsim,
+      customer.temsilci || '',
       customer.phone || customer.rawPhone || '',
       number(customer.totalDebt),
       number(customer.buckets.d0_14),

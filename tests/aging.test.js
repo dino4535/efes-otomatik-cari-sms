@@ -278,3 +278,33 @@ test('yaşlandırma detayında DINO kredi kartı tahsilatı ayrı etiketlenir', 
   assert.equal(cash.isCreditCard, false);
   assert.equal(detail.matches[0].credit.isCreditCard, true);
 });
+
+test('müşteri temsilcisi yaşlandırma çıktısına taşınır', () => {
+  const result = computeCustomer({
+    customer: {
+      ...customer(),
+      PLASIYER_KODU: 'D2FDR08',
+      PLASIYER_ADI: 'TERR021808',
+    },
+    movements: [movement({ id: 1, date: '2026-11-01', borc: 1000 })],
+    asOf: AS_OF,
+  });
+  const publicCustomer = toPublicCustomer(result);
+
+  assert.equal(result.temsilciKod, 'D2FDR08');
+  assert.equal(result.temsilciAdi, 'TERR021808');
+  assert.equal(result.temsilci, 'D2FDR08 (TERR021808)');
+  assert.equal(publicCustomer.temsilciKod, 'D2FDR08');
+  assert.equal(publicCustomer.temsilci, 'D2FDR08 (TERR021808)');
+});
+
+test('temsilci kodu yoksa açıklama tek başına gösterilir', () => {
+  const result = computeCustomer({
+    customer: { ...customer(), PLASIYER_ADI: 'EMRAH LEYNE' },
+    movements: [movement({ id: 1, date: '2026-11-01', borc: 1000 })],
+    asOf: AS_OF,
+  });
+
+  assert.equal(result.temsilciKod, null);
+  assert.equal(result.temsilci, 'EMRAH LEYNE');
+});

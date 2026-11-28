@@ -19,6 +19,7 @@
     <defs>
       <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.7 12 3l9 7.7"/><path d="M5.4 9.6V21h13.2V9.6"/><path d="M9.6 21v-6.2h4.8V21"/></symbol>
       <symbol id="i-aging" viewBox="0 0 24 24"><rect x="2.6" y="5.6" width="18.8" height="12.8" rx="2.4"/><circle cx="12" cy="12" r="2.7"/><path d="M6.2 9.4h.01M17.8 14.6h.01"/></symbol>
+      <symbol id="i-rep" viewBox="0 0 24 24"><circle cx="9" cy="7.6" r="3.1"/><path d="M3.6 19.6c0-3 2.4-5.2 5.4-5.2s5.4 2.2 5.4 5.2"/><path d="M15.5 5.2h4.9M15.5 9h4.9M15.5 12.8h3.2"/><path d="M17 17.2v4.2M14.9 19.3h4.2"/></symbol>
       <symbol id="i-ledger" viewBox="0 0 24 24"><path d="M4 7.5h15.5"/><path d="m16.5 4.5 3 3-3 3"/><path d="M20 16.5H4.5"/><path d="m7.5 13.5-3 3 3 3"/></symbol>
       <symbol id="i-stock" viewBox="0 0 24 24"><path d="M3 8.2 12 4l9 4.2v9.6L12 22l-9-4.2z"/><path d="m3 8.2 9 4.2 9-4.2"/><path d="M12 12.4V22"/><path d="m7.5 6.1 9 4.2"/></symbol>
       <symbol id="i-liter" viewBox="0 0 24 24"><path d="M9 3h6"/><path d="M10 3v6l-4.5 8.2A2.2 2.2 0 0 0 7.4 21h9.2a2.2 2.2 0 0 0 1.9-2.8L14 9V3"/><path d="M7.6 15h8.8"/></symbol>
@@ -106,6 +107,16 @@
                 <span>Cari ekstresi ve hareket listesi</span>
               </span>
               <% if (currentPath.startsWith('/cari-hareketleri')) { %><span class="launcher-badge">Açık</span><% } %>
+            </a>
+          <% } %>
+          <% if (can('representatives.view')) { %>
+            <a class="launcher-item<%= currentPath.startsWith('/temsilciler') ? ' is-active' : '' %>" href="/temsilciler">
+              <span class="launcher-tile tile-rep"><svg class="app-icon" aria-hidden="true"><use href="#i-rep"/></svg></span>
+              <span class="launcher-copy">
+                <strong>Temsilci Performansları</strong>
+                <span>Ciro, tahsilat, bakiye ve gecikme</span>
+              </span>
+              <% if (currentPath.startsWith('/temsilciler')) { %><span class="launcher-badge">Açık</span><% } %>
             </a>
           <% } %>
           <% if (can('stock.view')) { %>

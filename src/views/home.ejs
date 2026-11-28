@@ -1,6 +1,7 @@
 <%
   const canAging = can('aging.view');
   const canDetail = can('aging.detail');
+  const canRep = can('representatives.view');
   const canStock = can('stock.view');
   const canStockLitre = can('stock.litre');
   const canSms = can('sms.view');
@@ -80,6 +81,13 @@
           <span class="desktop-icon-tile tile-ledger"><svg class="app-icon" aria-hidden="true"><use href="#i-ledger"/></svg></span>
           <strong>Bayi Cari Hareketleri</strong>
           <span class="desktop-icon-desc">Cari seçin, ekstre ve hareketleri görün</span>
+        </a>
+      <% } %>
+      <% if (canRep) { %>
+        <a class="desktop-icon" href="/temsilciler">
+          <span class="desktop-icon-tile tile-rep"><svg class="app-icon" aria-hidden="true"><use href="#i-rep"/></svg></span>
+          <strong>Temsilci Performansları</strong>
+          <span class="desktop-icon-desc">Ciro, tahsilat, bakiye, gecikme ve dönüş hızı</span>
         </a>
       <% } %>
       <% if (canStock) { %>

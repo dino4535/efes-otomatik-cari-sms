@@ -125,25 +125,46 @@ async function getCustomers({ branch, customerType, database }) {
       EMAIL,
       CONVERT(varbinary(100), CARI_IL) AS CARI_IL_BYTES,
       CONVERT(varbinary(100), CARI_ILCE) AS CARI_ILCE_BYTES,
+      CONVERT(varbinary(100), s.PLASIYER_KODU) AS PLASIYER_KODU_BYTES,
+      CONVERT(varbinary(200), p.PLASIYER_ACIKLAMA) AS PLASIYER_ACIKLAMA_BYTES,
+      CONVERT(varbinary(200), p.ISIM) AS PLASIYER_ISIM_BYTES,
       VERGI_NUMARASI
-    FROM TBLCASABIT WITH (NOLOCK)
-    WHERE SUBE_KODU IN (@branch, -1)
-      AND CARI_TIP = @customerType
-    ORDER BY CARI_KOD
+    FROM TBLCASABIT s WITH (NOLOCK)
+    OUTER APPLY (
+      SELECT TOP 1 pl.PLASIYER_ACIKLAMA, pl.ISIM
+      FROM TBLCARIPLASIYER pl WITH (NOLOCK)
+      WHERE pl.PLASIYER_KODU = s.PLASIYER_KODU
+        AND LTRIM(RTRIM(ISNULL(s.PLASIYER_KODU, ''))) <> ''
+        AND pl.SUBE_KODU IN (s.SUBE_KODU, -1)
+      ORDER BY CASE WHEN pl.SUBE_KODU = s.SUBE_KODU THEN 0 ELSE 1 END
+    ) p
+    WHERE s.SUBE_KODU IN (@branch, -1)
+      AND s.CARI_TIP = @customerType
+    ORDER BY s.CARI_KOD
   `);
   return result.recordset.map(({
     CARI_KOD_BYTES,
     CARI_ISIM_BYTES,
     CARI_IL_BYTES,
     CARI_ILCE_BYTES,
+    PLASIYER_KODU_BYTES,
+    PLASIYER_ACIKLAMA_BYTES,
+    PLASIYER_ISIM_BYTES,
     ...row
-  }) => ({
-    ...row,
-    CARI_KOD: decodeErpText(CARI_KOD_BYTES),
-    CARI_ISIM: decodeErpText(CARI_ISIM_BYTES),
-    CARI_IL: decodeErpText(CARI_IL_BYTES),
-    CARI_ILCE: decodeErpText(CARI_ILCE_BYTES),
-  }));
+  }) => {
+    const temsilciKod = decodeErpText(PLASIYER_KODU_BYTES).trim();
+    const temsilciAdi = decodeErpText(PLASIYER_ACIKLAMA_BYTES).trim()
+      || decodeErpText(PLASIYER_ISIM_BYTES).trim();
+    return {
+      ...row,
+      CARI_KOD: decodeErpText(CARI_KOD_BYTES),
+      CARI_ISIM: decodeErpText(CARI_ISIM_BYTES),
+      CARI_IL: decodeErpText(CARI_IL_BYTES),
+      CARI_ILCE: decodeErpText(CARI_ILCE_BYTES),
+      PLASIYER_KODU: temsilciKod || null,
+      PLASIYER_ADI: temsilciAdi || null,
+    };
+  });
 }
 
 const LEDGER_MOVEMENT_TYPES_SQL = "'A', 'B', 'C', 'D', 'E', 'G', 'H', 'K'";

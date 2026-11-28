@@ -5,6 +5,7 @@
   const els = {
     body: document.getElementById('agingBody'),
     search: document.getElementById('filterSearch'),
+    rep: document.getElementById('filterRep'),
     asOf: document.getElementById('filterAsOf'),
     tolerance: document.getElementById('filterTolerance'),
     includePrepaid: document.getElementById('filterIncludePrepaid'),
@@ -60,6 +61,7 @@
     loading: false,
     filters: {
       search: '',
+      rep: '',
       bucket: '',
       onlyOverdue: false,
       withPhone: false,
@@ -97,10 +99,15 @@
       if (state.filters.onlyOverdue && !(customer.overdue30 > 0)) return false;
       if (state.filters.withPhone && !customer.phone) return false;
       if (state.filters.bucket && !(customer.buckets[state.filters.bucket] > 0)) return false;
+      if (state.filters.rep === '__none__' && customer.temsilci) return false;
+      if (state.filters.rep && state.filters.rep !== '__none__' && customer.temsilciKod !== state.filters.rep) return false;
       if (!needle) return true;
       const haystack = [
         customer.cariKod,
         customer.cariIsim,
+        customer.temsilci,
+        customer.temsilciKod,
+        customer.temsilciAdi,
         customer.phone,
         customer.rawPhone,
         customer.city,
@@ -108,6 +115,28 @@
       ].join(' ').toLocaleLowerCase('tr');
       return haystack.includes(needle);
     });
+  }
+
+  function populateRepFilter() {
+    if (!els.rep || !state.data) return;
+    const selected = state.filters.rep;
+    const repMap = new Map();
+    for (const customer of state.data.customers) {
+      if (!customer.temsilciKod) continue;
+      repMap.set(customer.temsilciKod, customer.temsilci || customer.temsilciKod);
+    }
+    const reps = [...repMap.entries()]
+      .sort((a, b) => a[1].localeCompare(b[1], 'tr'));
+    const hasUnassigned = state.data.customers.some((customer) => !customer.temsilci);
+    els.rep.innerHTML = [
+      '<option value="">Tümü</option>',
+      ...reps.map(([code, label]) => `<option value="${App.escapeHtml(code)}">${App.escapeHtml(label)}</option>`),
+      ...(hasUnassigned ? ['<option value="__none__">Atanmamış</option>'] : []),
+    ].join('');
+    els.rep.value = selected && [...els.rep.options].some((option) => option.value === selected)
+      ? selected
+      : '';
+    state.filters.rep = els.rep.value;
   }
 
   function renderKpis() {
@@ -154,7 +183,7 @@
       : '';
 
     if (!customers.length) {
-      els.body.innerHTML = '<tr><td colspan="12" class="empty-state">Filtrelere uyan cari bulunamadı.</td></tr>';
+      els.body.innerHTML = '<tr><td colspan="13" class="empty-state">Filtrelere uyan cari bulunamadı.</td></tr>';
       return;
     }
 
@@ -171,6 +200,9 @@
               <span>${App.escapeHtml(customer.cariKod)}${customer.district ? ` · ${App.escapeHtml(customer.district)}` : ''}</span>
             </div>
           </td>
+          <td class="rep-cell">${customer.temsilci
+            ? App.escapeHtml(customer.temsilci)
+            : '<span class="muted">Atanmamış</span>'}</td>
           <td>${phone}</td>
           <td class="num money">${App.money(customer.totalDebt)}</td>
           <td class="num money">${App.money(customer.buckets.d0_14)}</td>
@@ -204,6 +236,7 @@
   }
 
   function renderAll() {
+    populateRepFilter();
     renderKpis();
     renderTable();
     renderMeta();
@@ -224,7 +257,7 @@
     params.set('includePrepaid', includePrepaid ? '1' : '0');
     if (!force) {
       els.meta.textContent = 'Veriler yükleniyor…';
-      els.body.innerHTML = '<tr><td colspan="12" class="empty-state">Veriler yükleniyor…</td></tr>';
+      els.body.innerHTML = '<tr><td colspan="13" class="empty-state">Veriler yükleniyor…</td></tr>';
     }
 
     try {
@@ -246,7 +279,7 @@
       if (force) App.toast('Cari yaşlandırma verileri yenilendi.', 'success');
     } catch (error) {
       els.meta.textContent = `Veriler yüklenemedi: ${error.message}`;
-      els.body.innerHTML = `<tr><td colspan="12" class="empty-state">${App.escapeHtml(error.message)}</td></tr>`;
+      els.body.innerHTML = `<tr><td colspan="13" class="empty-state">${App.escapeHtml(error.message)}</td></tr>`;
       App.toast(error.message, 'error');
     } finally {
       setLoading(false);
@@ -268,7 +301,7 @@
     state.smsLoaded = false;
     els.detailTitle.textContent = customer?.cariIsim || cariKod;
     els.detailMeta.textContent = customer
-      ? `${customer.cariKod} · ${formatPhone(customer.phone)}${customer.district ? ` · ${customer.district}` : ''}`
+      ? `${customer.cariKod} · ${formatPhone(customer.phone)}${customer.temsilci ? ` · ${customer.temsilci}` : ''}${customer.district ? ` · ${customer.district}` : ''}`
       : cariKod;
     els.detailLoading.classList.remove('hidden');
     els.detailLoading.textContent = 'Cari detayı yükleniyor…';
@@ -341,6 +374,7 @@
     els.detailTitle.textContent = customer.cariIsim;
     els.detailMeta.textContent =
       `${customer.cariKod} · ${formatPhone(customer.phone)}` +
+      (customer.temsilci ? ` · Temsilci: ${customer.temsilci}` : '') +
       (customer.city || customer.district ? ` · ${[customer.city, customer.district].filter(Boolean).join(' / ')}` : '') +
       ` · Rapor: ${App.formatDate(detail.asOf)} · Peşin faturalar: ${detail.includePrepaid ? 'Dahil' : 'Hariç'}`;
 
@@ -578,6 +612,12 @@
       state.filters.withPhone = els.withPhone.checked;
       renderTable();
     });
+    if (els.rep) {
+      els.rep.addEventListener('change', () => {
+        state.filters.rep = els.rep.value;
+        renderTable();
+      });
+    }
 
     els.asOf.addEventListener('change', () => loadAging(false));
     els.tolerance.addEventListener('change', () => loadAging(false));
@@ -600,7 +640,8 @@
       els.search.value = '';
       els.onlyOverdue.checked = false;
       els.withPhone.checked = false;
-      state.filters = { search: '', bucket: '', onlyOverdue: false, withPhone: false };
+      if (els.rep) els.rep.value = '';
+      state.filters = { search: '', rep: '', bucket: '', onlyOverdue: false, withPhone: false };
       document.querySelectorAll('#bucketRow [data-bucket]').forEach((item) => item.classList.remove('active'));
       renderTable();
     });

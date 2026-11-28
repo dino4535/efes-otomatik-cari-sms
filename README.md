@@ -1,10 +1,13 @@
-# Efes Cari Yaşlandırma ve SMS Yönetimi
+# Efes Cari Yaşlandırma, Temsilci Performansı ve SMS Yönetimi
 
-Kullanıcı bazlı şube ve SQL Server veritabanı seçimiyle salt okunur cari yaşlandırma raporu üreten, kullanıcı/yetki yönetimi, işlem kayıtları ve SMS gönderim altyapısı sunan yerel ağ uygulaması.
+Kullanıcı bazlı şube ve SQL Server veritabanı seçimiyle salt okunur cari yaşlandırma, temsilci performansı ve stok raporu üreten; kullanıcı/yetki yönetimi, işlem kayıtları ve SMS gönderim altyapısı sunan yerel ağ uygulaması.
 
 ## Özellikler
 
 - Fatura tarihine göre cari yaşlandırma: `0-14`, `15-21`, `22-30`, `31-45`, `46-60`, `61+` ve ayrıca `30+` toplamı.
+- Yaşlandırma listesinde ve Excel çıktısında carinin ERP **plasiyer/temsilci** kodu ve açıklaması.
+- Temsilci performansları: seçilen dönem için temsilci başına ciro, tahsilat, tahsilat oranı, açık bakiye, 30+ gecikmiş tutar, ortalama tahsilat süresi, paranın dönüş hızı, bayi başına ortalama bakiye/gecikme ve en yüksek/en gecikmiş 10 bayi.
+- Temsilci performans raporunu Excel (`.xlsx`) olarak indirme.
 - Aynı gün fatura/tahsilat eşleştirmesi ve kalan tahsilatların en eski faturalara FIFO uygulanması.
 - Ayarlar ekranından ERP sunucu, port, kullanıcı ve şifre değiştirme; bağlantı testi.
 - Kullanıcı bazlı ERP veritabanı ve şube ataması; kullanıcılar bu değerleri değiştiremez, yalnızca sistem yöneticisi atayabilir.
@@ -129,6 +132,7 @@ ERP bağlantısı için kullanılan hesap yalnızca `SELECT` yetkisine sahip olm
 ## Yaşlandırma Kuralları
 
 - Kapsam: giriş yapan kullanıcının atanmış şubesi ve ERP veritabanı; `CARI_TIP = 'A'`. Cari ana kayıtlarında `SUBE_KODU = -1` olan ortak kayıtlar da dahil edilir.
+- Temsilci bilgisi `TBLCASABIT.PLASIYER_KODU` alanından, açıklaması `TBLCARIPLASIYER` tablosundan okunur; yaşlandırma listesinde, detayda ve Excel çıktısında gösterilir.
 - Hareket türleri: `A, B, C, D, E, G, K`.
 - Yaş, fatura tarihi `TBLCAHAR.TARIH` üzerinden hesaplanır; vade tarihi kullanılmaz.
 - Varsayılan olarak önce aynı gün içinde tutarı birebir aynı olan fatura ve tahsilatlar eşleştirilir; bu peşin fatura çiftleri FIFO'ya dahil edilmez.
@@ -149,7 +153,7 @@ node scripts/check-aging.js 2026-11-11
 
 ## Ana Ekran ve Bayi Cari Hareketleri
 
-Giriş sonrası açılan **Ana Ekran** (`/`), Windows masaüstü kısayollarına benzer ikonlarla cari yaşlandırma, bayi cari hareketleri, SMS, kullanıcılar, ayarlar ve işlem kayıtları ekranlarına hızlı erişim sağlar. Üst bölümde toplam açık borç, 30+ gecikmiş tutar, borçlu cari sayısı ve bugünkü SMS adedi özetlenir.
+Giriş sonrası açılan **Ana Ekran** (`/`), Windows masaüstü kısayollarına benzer ikonlarla cari yaşlandırma, temsilci performansları, bayi cari hareketleri, stok, SMS, kullanıcılar, ayarlar ve işlem kayıtları ekranlarına hızlı erişim sağlar. Üst bölümde toplam açık borç, 30+ gecikmiş tutar, borçlu cari sayısı ve bugünkü SMS adedi özetlenir.
 
 Uygulamada sol menü yoktur. Tüm ekranlara üst çubuktaki **Uygulamalar** başlat menüsünden veya ana ekrandaki masaüstü ikonlarından geçilir. Başlat menüsü `Alt+U` ile açılıp kapanır; dışarı tıklamak veya `Esc` kapatır. Üst çubukta ayrıca kullanıcı, ERP veritabanı ve şube bilgisi görünür.
 
@@ -178,6 +182,39 @@ API uçları (oturumdaki kullanıcının veritabanı/şube kapsamıyla):
 - `GET /api/ledger/dealers?q=&page=&pageSize=&onlyWithBalance=`
 - `GET /api/ledger/statement?cariKod=&start=&end=` (`all=1` ile tüm geçmiş)
 - `GET /api/ledger/statement.xlsx?cariKod=&start=&end=` (`all=1` ile tüm geçmiş)
+
+## Temsilci Performansları
+
+**Temsilci Performansları** (`/temsilciler`) ekranı, seçilen dönemde temsilci bazında satış, tahsilat ve bakiye performansını gösterir. Dönem başlangıcı/bitişi ekrandan değiştirilebilir; ilk açılışta ayın 1'i ile bugün arası kullanılır.
+
+### Kaynak ve kapsam
+
+- Temsilci, cari kartındaki `TBLCASABIT.PLASIYER_KODU` alanından alınır. Açıklama için önce carinin şubesindeki `TBLCARIPLASIYER` kaydı, yoksa `SUBE_KODU = -1` global kaydı kullanılır; `PLASIYER_ACIKLAMA` boşsa `ISIM`, o da boşsa plasiyer kodu gösterilir.
+- Kapsam, giriş yapan kullanıcının atanmış ERP veritabanı ve şubesidir. `CARI_TIP = 'A'` carileri ve yalnızca seçili şubede hareketi olan cariler dikkate alınır; hiç hareketi olmayan global cari kayıtları temsilci sayılarına eklenmez.
+- Temsilcisi tanımlı olmayan cariler **Atanmamış** satırında toplanır.
+
+### Metrikler
+
+- **Ciro:** Dönem içindeki `B` faturalarının net borcu (`BORC − ALACAK`) eksi `C` iade faturalarının net alacağı.
+- **Tahsilat:** Dönem içindeki `D`, `G` ve `K` hareketlerinin net alacağı (`ALACAK − BORC`). Çeklerde kayıt tarihi değil vade tarihi esas alınır.
+- **Tahsilat %:** Tahsilat ÷ ciro × 100. Ciro sıfır veya negatifse boş bırakılır; 100'ün üzerindeki değerler geçmiş dönem borçlarının tahsil edildiğini gösterir.
+- **Açık bakiye:** Yaşlandırma motorunun dönem sonu itibarıyla hesapladığı açık fatura borcu.
+- **30+ gecikmiş:** 31-45, 46-60 ve 61+ gün aralıklarındaki açık borç toplamı.
+- **Ortalama tahsilat süresi:** Dönem içinde kapanan fatura/tahsilat eşleşmelerinde, tahsilatın efektif tarihi (çekte vade) ile fatura tarihi arasındaki gün farkının tutarla ağırlıklı ortalamasıdır. Peşin fatura eşleştirmesi yaşlandırmadaki varsayılan kuralla aynıdır.
+- **Para dönüş hızı:** Dönem cirosu ÷ ortalama bakiye. Ortalama bakiye, dönem başı ve dönem sonu cari bakiyelerinin ortalamasıdır; ortalama bakiye sıfır veya negatifse boş bırakılır.
+- **Bayi başına ortalama bakiye/gecikme:** Açık bakiye veya 30+ gecikmiş tutar ÷ dönemde hareketi olan cari sayısı.
+- **Top 10 listeleri:** Kapsamdaki cariler arasında açık bakiyesi en yüksek 10 bayi ve 30+ gecikmiş tutarı en yüksek 10 bayi.
+
+### Ekran ve dışa aktarma
+
+- Tarih aralığı, temsilci ve metin araması ile filtreleme; sayfa yenilemede 60 saniyelik önbellek.
+- Temsilci tablosunda cari/borçlu sayısı, ciro, tahsilat, tahsilat oranı, açık bakiye, 30+ gecikmiş, gecikmiş cari sayısı, ortalama tahsilat süresi, dönüş hızı ve bayi başına ortalamalar.
+- Excel çıktısında **Temsilci Performansı** ve **Top 10 Bayi** sayfaları bulunur.
+- Liste için `representatives.view`, Excel çıktısı için `representatives.export` yetkisi gerekir. Excel indirme `representatives.export` olarak işlem kaydına yazılır.
+- API:
+  - `GET /api/representatives?startDate=2026-11-01&endDate=2026-11-30`
+  - `POST /api/representatives/refresh` gövde: `{ "startDate": "...", "endDate": "..." }`
+  - `GET /api/representatives/export.xlsx?startDate=&endDate=`
 
 ## Stok Durumu
 
@@ -264,6 +301,8 @@ Yönetici rolü tüm yetkilere sahiptir. Kullanıcı rolüne aşağıdaki yetkil
 - `aging.view`: Cari yaşlandırma listesi ve bayi cari listesi
 - `aging.detail`: Cari fatura/tahsilat detayı ve cari ekstresi
 - `aging.export`: Yaşlandırma raporunu Excel olarak indirme
+- `representatives.view`: Temsilci performansları listesi
+- `representatives.export`: Temsilci performans raporunu Excel olarak indirme
 - `stock.view`: Stok durumu listesi ve stok hareketleri
 - `stock.export`: Stok durumu raporunu Excel olarak indirme
 - `stock.litre`: Ortak stok litre tanımlarını görüntüleme ve düzenleme
@@ -373,7 +412,7 @@ npm test
 node scripts/check-aging.js
 ```
 
-`npm test`, yaşlandırma eşleştirme ve kova sınırlarını, Excel çıktısını, kullanıcı kapsamını, cari ekstresi hesaplamalarını, kredi kartı tahsilatı türünü, iskonto/işletme katkı payı fatura alt türlerini, tür bazlı özeti, fonlama/mevduat faizi hesabını ve stok birim dönüşümü/ürün adından litre çıkarımı/manuel litre girişi/ambalaj filtresi/FIFO yaşı/Excel çıktısını kapsayan birim testlerini çalıştırır. `check-aging.js` gerçek ERP verisiyle kontrol toplamını doğrular; ERP erişimi gerektirir.
+`npm test`, yaşlandırma eşleştirme ve kova sınırlarını, Excel çıktısını, kullanıcı kapsamını, cari ekstresi hesaplamalarını, kredi kartı tahsilatı türünü, iskonto/işletme katkı payı fatura alt türlerini, tür bazlı özeti, fonlama/mevduat faizi hesabını, stok birim dönüşümü/ürün adından litre çıkarımı/manuel litre girişi/ambalaj filtresi/FIFO yaşı/Excel çıktısını ve temsilci performansı ciro/tahsilat/bakiye/gecikme/dönüş hızı/Top 10/Excel hesaplarını kapsayan birim testlerini çalıştırır. `check-aging.js` gerçek ERP verisiyle kontrol toplamını doğrular; ERP erişimi gerektirir.
 
 ## Dizin Yapısı
 
@@ -396,6 +435,7 @@ install-ubuntu.sh        Ubuntu/Docker otomatik kurulum betiği (kurulumdan sonr
 tests/aging.test.js      Yaşlandırma birim testleri
 tests/ledger.test.js     Cari ekstresi birim testleri
 tests/stock.test.js      Stok hesaplama ve Excel birim testleri
+tests/representatives.test.js  Temsilci performansı ve Excel birim testleri
 data/app.db              Yerel uygulama veritabanı (git'e girmez)
 ```
 

@@ -24,6 +24,7 @@ function sampleData() {
       {
         cariKod: 'C1',
         cariIsim: 'Test Cari 1',
+        temsilci: 'D2FDR08 (TERR021808)',
         phone: '+905321234567',
         totalDebt: 1000,
         buckets: { d0_14: 1000, d15_21: 0, d22_30: 0, d31_45: 0, d46_60: 0, d61: 0 },
@@ -56,15 +57,17 @@ test('yaşlandırma Excel çıktısı başlık, veri ve toplam satırı içerir'
   assert.equal(sheet.getCell('A1').value, 'Cari Yaşlandırma Raporu');
   assert.match(sheet.getCell('A2').value, /Veritabanı: TESTDB/);
   assert.equal(sheet.getCell('A5').value, 'Cari Kod');
-  assert.equal(sheet.getCell('N5').value, 'Cari Bakiye');
+  assert.equal(sheet.getCell('C5').value, 'Temsilci');
+  assert.equal(sheet.getCell('O5').value, 'Cari Bakiye');
   assert.equal(sheet.getCell('A6').value, 'C1');
   assert.equal(sheet.getCell('B6').value, 'Test Cari 1');
-  assert.equal(sheet.getCell('D6').value, 1000);
-  assert.equal(sheet.getCell('M6').value instanceof Date, true);
+  assert.equal(sheet.getCell('C6').value, 'D2FDR08 (TERR021808)');
+  assert.equal(sheet.getCell('E6').value, 1000);
+  assert.equal(sheet.getCell('N6').value instanceof Date, true);
   assert.equal(sheet.getCell('A8').value, 'TOPLAM');
-  assert.deepEqual(sheet.getCell('D8').value, { formula: 'SUM(D6:D7)' });
-  assert.deepEqual(sheet.getCell('K8').value, { formula: 'SUM(K6:K7)' });
-  assert.deepEqual(sheet.getCell('L8').value, { formula: 'MAX(L6:L7)' });
+  assert.deepEqual(sheet.getCell('E8').value, { formula: 'SUM(E6:E7)' });
+  assert.deepEqual(sheet.getCell('L8').value, { formula: 'SUM(L6:L7)' });
+  assert.deepEqual(sheet.getCell('M8').value, { formula: 'MAX(M6:M7)' });
   assert.equal(sheet.views[0].ySplit, 5);
   assert.equal(sheet.autoFilter.to.row, 7);
 });
@@ -82,5 +85,5 @@ test('yaşlandırma Excel dosyası yeniden okunabilir', async () => {
   assert.ok(sheet);
   assert.equal(sheet.getCell('A6').value, 'C1');
   assert.equal(sheet.getCell('B7').value, 'Test Cari 2');
-  assert.equal(sheet.getCell('D7').value, 1500);
+  assert.equal(sheet.getCell('E7').value, 1500);
 });
