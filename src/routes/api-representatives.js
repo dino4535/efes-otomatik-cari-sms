@@ -7,6 +7,9 @@ const {
   firstDayOfMonth,
 } = require('../services/representatives');
 const { buildRepresentativeWorkbook } = require('../services/representativeExcel');
+const { getRepresentativeRevenue } = require('../services/representativeRevenue');
+const { buildRepresentativeRevenueWorkbook } = require('../services/representativeRevenueExcel');
+const { invalidateDealerRevenueCache, normalizeFlags } = require('../services/dealerRevenue');
 const { requirePermission } = require('../middleware/auth');
 const { audit } = require('../services/audit');
 const { resolveUserScope } = require('../services/users');
@@ -37,6 +40,13 @@ function optionsFrom(source = {}) {
   };
 }
 
+function monthlyOptionsFrom(source = {}) {
+  return {
+    year: source.year,
+    ...normalizeFlags(source),
+  };
+}
+
 router.get('/', requirePermission('representatives.view'), async (req, res) => {
   const scope = resolveUserScope(req.user);
   const data = await getRepresentativePerformance({
@@ -62,6 +72,57 @@ router.post('/refresh', requirePermission('representatives.view'), async (req, r
     representativeCount: data.summary.representativeCount,
   });
   return res.json({ ok: true, data });
+});
+
+router.get('/monthly', requirePermission('representatives.view'), async (req, res) => {
+  const scope = resolveUserScope(req.user);
+  const data = await getRepresentativeRevenue({
+    ...scope,
+    ...monthlyOptionsFrom(req.query),
+  });
+  return res.json({ ok: true, data });
+});
+
+router.post('/monthly/refresh', requirePermission('representatives.view'), async (req, res) => {
+  invalidateDealerRevenueCache();
+  const scope = resolveUserScope(req.user);
+  const data = await getRepresentativeRevenue({
+    ...scope,
+    ...monthlyOptionsFrom({ ...req.query, ...(req.body || {}) }),
+  });
+  audit(req, 'representatives.monthly.refresh', 'representatives', String(data.year), {
+    database: data.database,
+    branch: data.branch,
+    year: data.year,
+    flags: data.flags,
+    representativeCount: data.summary.representativeCount,
+  });
+  return res.json({ ok: true, data });
+});
+
+router.get('/monthly/export.xlsx', requirePermission('representatives.export'), async (req, res) => {
+  const scope = resolveUserScope(req.user);
+  const data = await getRepresentativeRevenue({
+    ...scope,
+    ...monthlyOptionsFrom(req.query),
+  });
+  const workbook = buildRepresentativeRevenueWorkbook(data);
+  const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+  const fileName = `efes-temsilci-aylik-ciro-${data.year}.xlsx`;
+
+  audit(req, 'representatives.monthly.export', 'representatives', String(data.year), {
+    database: data.database,
+    branch: data.branch,
+    year: data.year,
+    flags: data.flags,
+    rowCount: data.representatives.length,
+    format: 'xlsx',
+  });
+
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+  res.setHeader('Content-Length', buffer.length);
+  return res.send(buffer);
 });
 
 router.get('/export.xlsx', requirePermission('representatives.export'), async (req, res) => {

@@ -8,6 +8,7 @@ Kullanıcı bazlı şube ve SQL Server veritabanı seçimiyle salt okunur cari y
 - Yaşlandırma listesinde ve Excel çıktısında carinin ERP **plasiyer/temsilci** kodu ve açıklaması.
 - Temsilci performansları: seçilen dönem için temsilci başına ciro, tahsilat, tahsilat oranı, açık bakiye, 30+ gecikmiş tutar, ortalama tahsilat süresi, cari bakiye dönüş hızı, 1 TL ciro için taşınan bakiye, bayi başına ortalama bakiye/gecikme ve en yüksek/en gecikmiş 10 bayi.
 - Temsilci performans raporunu Excel (`.xlsx`) olarak indirme.
+- Temsilci aylık ciro analizi: seçilen yıl için temsilci bazında Ocak–Aralık aylık ciro sütunları, yıllık ciro, tahsilat, tahsilat oranı, açık bakiye, 30+ gecikmiş ve ortalama tahsilat süresi; bayi ciro analiziyle aynı isteğe bağlı ciro kalemleri.
 - Bayi ciro analizi: seçilen yıl için bayi bazında Ocak–Aralık aylık ciro sütunları, yıllık ciro, tahsilat, tahsilat oranı, açık bakiye, 30+ gecikmiş tutar ve ortalama tahsilat süresi.
 - Bayi ciro analizinde devir, iskonto, yatırım, işletme katkı payı ve iade faturalarını isteğe bağlı olarak ciroya dahil etme; varsayılan olarak yalnızca normal ticari mal satışını gösterme.
 - Bayi ciro analizini Excel (`.xlsx`) olarak indirme.
@@ -219,6 +220,19 @@ API uçları (oturumdaki kullanıcının veritabanı/şube kapsamıyla):
   - `GET /api/representatives?startDate=2026-11-01&endDate=2026-11-30`
   - `POST /api/representatives/refresh` gövde: `{ "startDate": "...", "endDate": "..." }`
   - `GET /api/representatives/export.xlsx?startDate=&endDate=`
+
+### Aylık Ciro Analizi
+
+**Temsilci Aylık Ciro Analizi** (`/temsilciler/aylik-ciro`), temsilci performans ekranının alt sekmesidir. Bayi ciro analiziyle aynı ciro kurallarını kullanır; temsilci satırı, o temsilciye bağlı bayilerin aylık cirolarının toplamıdır.
+
+- Seçilen yıl için Ocak–Aralık aylık ciro sütunları yan yana gösterilir.
+- Varsayılan ciro yalnızca normal ticari mal satış faturalarıdır. Devir, iskonto, yatırım, işletme katkı payı ve iade faturaları isteğe bağlı işaretlerle dahil edilir.
+- Tahsilatlar cirodan düşülmez; temsilci bazında yıllık tahsilat, tahsilat oranı, açık bakiye, 30+ gecikmiş ve ortalama tahsilat süresi ayrıca gösterilir.
+- Temsilci bazında cari/borçlu sayısı, aylık ciro, yıllık ciro, tahsilat ve bakiye bilgileri Excel’e aktarılır.
+- API:
+  - `GET /api/representatives/monthly?year=2026&devir=0&iskonto=0&yatirim=0&katki=0&iade=0`
+  - `POST /api/representatives/monthly/refresh` gövde: `{ "year": 2026, "devir": "0", "iskonto": "0", "yatirim": "0", "katki": "0", "iade": "0" }`
+  - `GET /api/representatives/monthly/export.xlsx?year=2026&devir=0&iskonto=0&yatirim=0&katki=0&iade=0`
 
 ## Bayi Ciro Analizi
 
@@ -452,7 +466,7 @@ npm test
 node scripts/check-aging.js
 ```
 
-`npm test`, yaşlandırma eşleştirme ve kova sınırlarını, Excel çıktısını, kullanıcı kapsamını, cari ekstresi hesaplamalarını, kredi kartı tahsilatı türünü, iskonto/işletme katkı payı fatura alt türlerini, tür bazlı özeti, fonlama/mevduat faizi hesabını, stok birim dönüşümü/ürün adından litre çıkarımı/manuel litre girişi/ambalaj filtresi/FIFO yaşı/Excel çıktısını, temsilci performansı ciro/tahsilat/bakiye/gecikme/cari bakiye dönüş hızı/Top 10/Excel hesaplarını ve bayi ciro analizi aylık ciro/devir/iskonto/yatırım/işletme katkı payı/iade/tahsilat/Excel hesaplarını kapsayan birim testlerini çalıştırır. `check-aging.js` gerçek ERP verisiyle kontrol toplamını doğrular; ERP erişimi gerektirir.
+`npm test`, yaşlandırma eşleştirme ve kova sınırlarını, Excel çıktısını, kullanıcı kapsamını, cari ekstresi hesaplamalarını, kredi kartı tahsilatı türünü, iskonto/işletme katkı payı fatura alt türlerini, tür bazlı özeti, fonlama/mevduat faizi hesabını, stok birim dönüşümü/ürün adından litre çıkarımı/manuel litre girişi/ambalaj filtresi/FIFO yaşı/Excel çıktısını, temsilci performansı ciro/tahsilat/bakiye/gecikme/cari bakiye dönüş hızı/Top 10/Excel hesaplarını, bayi ciro analizi aylık ciro/devir/iskonto/yatırım/işletme katkı payı/iade/tahsilat/Excel hesaplarını ve temsilci aylık ciro toplama/Excel hesaplarını kapsayan birim testlerini çalıştırır. `check-aging.js` gerçek ERP verisiyle kontrol toplamını doğrular; ERP erişimi gerektirir.
 
 ## Dizin Yapısı
 
@@ -476,6 +490,7 @@ tests/aging.test.js      Yaşlandırma birim testleri
 tests/ledger.test.js     Cari ekstresi birim testleri
 tests/stock.test.js      Stok hesaplama ve Excel birim testleri
 tests/representatives.test.js  Temsilci performansı ve Excel birim testleri
+tests/representativeRevenue.test.js  Temsilci aylık ciro ve Excel birim testleri
 tests/dealerRevenue.test.js    Bayi ciro analizi ve Excel birim testleri
 data/app.db              Yerel uygulama veritabanı (git'e girmez)
 ```

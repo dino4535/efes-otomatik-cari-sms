@@ -1,0 +1,185 @@
+<%
+  const canExport = can('representatives.export');
+  const currentYear = Number(today.slice(0, 4));
+  const years = [];
+  for (let year = currentYear; year >= currentYear - 5; year -= 1) years.push(year);
+  const monthLabels = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+%>
+<div class="page-head" data-today="<%= today %>">
+  <div>
+    <h2>Temsilci Aylık Ciro Analizi</h2>
+    <p class="muted">
+      Veritabanı <%= erpDatabase %> · Şube <%= branch %> · Temsilci bazında aylık ciro ve tahsilat performansı
+    </p>
+  </div>
+  <div class="page-actions">
+    <button type="button" class="btn btn-primary" id="rrevRefresh">
+      <span class="btn-icon">↻</span> Verileri Yenile
+    </button>
+    <% if (canExport) { %>
+      <a class="btn btn-ghost" id="rrevExport" href="/api/representatives/monthly/export.xlsx?year=<%= currentYear %>">Excel İndir</a>
+    <% } %>
+  </div>
+</div>
+
+<div class="module-tabs">
+  <a class="module-tab" href="/temsilciler">Performans</a>
+  <a class="module-tab is-active" href="/temsilciler/aylik-ciro">Aylık Ciro Analizi</a>
+</div>
+
+<div class="kpi-grid rev-kpis">
+  <article class="kpi-card">
+    <span class="kpi-label">Temsilci</span>
+    <strong class="kpi-value" id="rrevKpiCount">—</strong>
+    <span class="kpi-sub" id="rrevKpiCountSub">Hesaplanıyor…</span>
+  </article>
+  <article class="kpi-card">
+    <span class="kpi-label">Yıllık Ciro</span>
+    <strong class="kpi-value" id="rrevKpiCiro">—</strong>
+    <span class="kpi-sub" id="rrevKpiCiroSub">Seçilen yıl</span>
+  </article>
+  <article class="kpi-card">
+    <span class="kpi-label">Tahsilat</span>
+    <strong class="kpi-value" id="rrevKpiTahsilat">—</strong>
+    <span class="kpi-sub" id="rrevKpiTahsilatSub">Nakit, çek ve kart</span>
+  </article>
+  <article class="kpi-card">
+    <span class="kpi-label">Tahsilat Oranı</span>
+    <strong class="kpi-value" id="rrevKpiRate">—</strong>
+    <span class="kpi-sub" id="rrevKpiRateSub">Tahsilat ÷ ciro</span>
+  </article>
+  <article class="kpi-card kpi-danger">
+    <span class="kpi-label">Açık Bakiye</span>
+    <strong class="kpi-value" id="rrevKpiDebt">—</strong>
+    <span class="kpi-sub" id="rrevKpiDebtSub">Dönem sonu itibarıyla</span>
+  </article>
+  <article class="kpi-card kpi-danger">
+    <span class="kpi-label">30+ Gecikmiş</span>
+    <strong class="kpi-value" id="rrevKpiOverdue">—</strong>
+    <span class="kpi-sub" id="rrevKpiOverdueSub">Dönem sonu itibarıyla</span>
+  </article>
+</div>
+
+<div class="card filter-card">
+  <div class="filters">
+    <label class="field field-inline">
+      <span>Yıl</span>
+      <select id="rrevYear">
+        <% for (const year of years) { %>
+          <option value="<%= year %>"><%= year %></option>
+        <% } %>
+      </select>
+    </label>
+    <label class="field field-inline">
+      <span>Ara</span>
+      <input type="search" id="rrevSearch" placeholder="Temsilci kodu veya adı">
+    </label>
+    <button type="button" class="btn btn-ghost btn-sm" id="rrevReset">Filtreleri Temizle</button>
+  </div>
+
+  <div class="revenue-toggles">
+    <label class="check">
+      <input type="checkbox" id="rrevIncludeDevir">
+      <span>Devirleri Dahil Et</span>
+    </label>
+    <label class="check">
+      <input type="checkbox" id="rrevIncludeDiscount">
+      <span>İskonto Faturalarını Dahil Et</span>
+    </label>
+    <label class="check">
+      <input type="checkbox" id="rrevIncludeInvestment">
+      <span>Yatırım Faturalarını Dahil Et</span>
+    </label>
+    <label class="check">
+      <input type="checkbox" id="rrevIncludeContribution">
+      <span>İşletme Katkı Payını Dahil Et</span>
+    </label>
+    <label class="check">
+      <input type="checkbox" id="rrevIncludeReturn">
+      <span>İade Faturalarını Dahil Et</span>
+    </label>
+  </div>
+
+  <div class="filter-meta">
+    <span id="rrevMeta">Veriler yükleniyor…</span>
+    <span class="muted">
+      Varsayılan ciro: yalnızca normal ticari mal satış faturaları. İşletme katkı payı, devir, iskonto,
+      yatırım ve iade hariçtir. Tahsilatlar cirodan düşülmez; ayrı gösterilir.
+    </span>
+  </div>
+</div>
+
+<div class="card">
+  <div class="table-toolbar">
+    <div>
+      <strong id="rrevTableCount">0 temsilci</strong>
+      <span class="muted" id="rrevTableSummary"></span>
+    </div>
+    <div class="toolbar-note">
+      <span class="dot dot-green"></span> Ciro
+      <span class="dot dot-red"></span> 30+ gecikmiş
+    </div>
+  </div>
+
+  <div class="table-wrap revenue-table-wrap">
+    <table class="data-table revenue-table" id="rrevTable">
+      <thead>
+        <tr>
+          <th rowspan="2">Temsilci</th>
+          <th rowspan="2" class="num">Cari</th>
+          <th rowspan="2" class="num">Borçlu</th>
+          <th colspan="12" class="month-group"><span id="rrevMonthGroupYear"><%= currentYear %></span></th>
+          <th colspan="6" class="month-group">Tahsilat Performansı</th>
+        </tr>
+        <tr>
+          <% for (const month of monthLabels) { %>
+            <th class="num"><%= month %></th>
+          <% } %>
+          <th class="num">Yıllık Ciro</th>
+          <th class="num">Tahsilat</th>
+          <th class="num">Tahsilat %</th>
+          <th class="num">Açık Bakiye</th>
+          <th class="num">30+ Gecikmiş</th>
+          <th class="num">Ort. Tahsilat</th>
+        </tr>
+      </thead>
+      <tbody id="rrevBody">
+        <tr><td colspan="21" class="empty-state">Veriler yükleniyor…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card rep-note-card">
+  <div class="card-head">
+    <div>
+      <h3>Temsilci Aylık Ciro Notları</h3>
+      <p class="muted">Ciroya nelerin dahil olduğu ve tahsilat performansı</p>
+    </div>
+  </div>
+  <div class="rep-note-grid">
+    <section>
+      <h4>Ciro</h4>
+      <ul class="rep-note-list">
+        <li>Varsayılan olarak <strong>yalnızca normal ticari mal satış faturaları</strong> ciroya dahildir.</li>
+        <li><strong>İşletme katkı payı</strong>, <strong>devirler</strong>, <strong>iskonto faturaları</strong>, <strong>yatırım faturaları</strong> ve <strong>iade faturaları</strong> varsayılan olarak hariçtir.</li>
+        <li>İşaretlenen kalemler aylık ciroya eklenir; işletme katkı payı ve iade alacak yönlü olduğu için cirodan düşülür.</li>
+        <li><strong>Tahsilatlar cirodan düşülmez.</strong> Ciro yalnızca satış tutarını gösterir; tahsilat ayrı performans sütunlarındadır.</li>
+      </ul>
+    </section>
+    <section>
+      <h4>Tahsilat Performansı</h4>
+      <ul class="rep-note-list">
+        <li><strong>Tahsilat:</strong> Nakit, çek ve kart/havale tahsilatlarının yıllık toplamı.</li>
+        <li><strong>Tahsilat %:</strong> Yıllık tahsilat ÷ yıllık ciro.</li>
+        <li><strong>Açık Bakiye / 30+ Gecikmiş:</strong> Seçilen yıl sonu, cari yılda bugün itibarıyla.</li>
+        <li><strong>Ort. Tahsilat:</strong> Yıl içinde kapanan fatura/tahsilat eşleşmelerinde fatura tarihi ile tahsilat tarihi arasındaki gün farkının tutarla ağırlıklı ortalaması.</li>
+      </ul>
+    </section>
+  </div>
+  <p class="hint">
+    Ciro, bayi ciro analiziyle aynı kuralları kullanır; temsilci satırı, o temsilciye bağlı bayilerin aylık cirolarının toplamıdır.
+  </p>
+</div>
+
+<script src="/public/js/representative-revenue.js" defer></script>

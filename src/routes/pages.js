@@ -65,6 +65,14 @@ router.get('/temsilciler', requirePermission('representatives.view'), async (req
   });
 });
 
+router.get('/temsilciler/aylik-ciro', requirePermission('representatives.view'), async (req, res) => {
+  return renderPage(res, 'representative-revenue', {
+    layout: 'layout',
+    title: 'Temsilci Aylık Ciro Analizi',
+    today: todayInIstanbul(),
+  });
+});
+
 router.get('/bayi-ciro-analizi', requirePermission('revenue.view'), async (req, res) => {
   return renderPage(res, 'dealer-revenue', {
     layout: 'layout',
