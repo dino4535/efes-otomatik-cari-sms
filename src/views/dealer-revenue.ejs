@@ -92,6 +92,10 @@
       <span>Yatırım Faturalarını Dahil Et</span>
     </label>
     <label class="check">
+      <input type="checkbox" id="revIncludeContribution">
+      <span>İşletme Katkı Payını Dahil Et</span>
+    </label>
+    <label class="check">
       <input type="checkbox" id="revIncludeReturn">
       <span>İade Faturalarını Dahil Et</span>
     </label>
@@ -100,7 +104,8 @@
   <div class="filter-meta">
     <span id="revMeta">Veriler yükleniyor…</span>
     <span class="muted">
-      Varsayılan ciro: normal satış faturaları + işletme katkı payı. İade dahil edilirse cirodan düşülür.
+      Varsayılan ciro: yalnızca normal ticari mal satış faturaları. İşletme katkı payı, devir, iskonto,
+      yatırım ve iade hariçtir. Tahsilatlar cirodan düşülmez; ayrı gösterilir.
     </span>
   </div>
 </div>
@@ -162,10 +167,11 @@
     <section>
       <h4>Ciro</h4>
       <ul class="rep-note-list">
-        <li>Varsayılan olarak normal satış faturaları ve işletme katkı payı faturaları dahildir.</li>
-        <li><strong>Devirler</strong>, <strong>iskonto faturaları</strong>, <strong>yatırım faturaları</strong> ve <strong>iade faturaları</strong> varsayılan olarak hariçtir.</li>
+        <li>Varsayılan olarak <strong>yalnızca normal ticari mal satış faturaları</strong> ciroya dahildir.</li>
+        <li><strong>İşletme katkı payı</strong>, <strong>devirler</strong>, <strong>iskonto faturaları</strong>, <strong>yatırım faturaları</strong> ve <strong>iade faturaları</strong> varsayılan olarak hariçtir.</li>
         <li>Yukarıdaki işaretleri açtığınızda ilgili tutarlar aylık ciroya eklenir.</li>
-        <li>İade faturaları dahil edildiğinde cirodan düşülür.</li>
+        <li>İşletme katkı payı ve iade faturaları dahil edildiğinde cirodan düşülür.</li>
+        <li><strong>Tahsilatlar cirodan düşülmez.</strong> Ciro yalnızca satış tutarını gösterir; tahsilat ayrı performans sütunlarındadır.</li>
       </ul>
     </section>
     <section>

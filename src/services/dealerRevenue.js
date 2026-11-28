@@ -59,6 +59,7 @@ function normalizeFlags(source = {}) {
     includeDevir: toBoolean(source.includeDevir ?? source.devir),
     includeDiscount: toBoolean(source.includeDiscount ?? source.iskonto),
     includeInvestment: toBoolean(source.includeInvestment ?? source.yatirim),
+    includeContribution: toBoolean(source.includeContribution ?? source.katki ?? source.isletmeKatki),
     includeReturn: toBoolean(source.includeReturn ?? source.iade),
   };
 }
@@ -181,9 +182,10 @@ async function loadRaw({ database, branch, customerType, year }) {
 
 /**
  * Aylık ciro ve tahsilat performansını hesaplar.
- * Varsayılan ciro yalnızca normal satış faturaları ile işletme katkı payı
- * faturalarını içerir. Devir, iskonto, yatırım ve iade faturaları ilgili
- * seçenek açılmadıkça ciroya dahil edilmez.
+ * Varsayılan ciro yalnızca normal ticari mal satış faturalarını içerir.
+ * Devir, iskonto, yatırım, işletme katkı payı ve iade faturaları ilgili
+ * seçenek açılmadıkça ciroya dahil edilmez. Tahsilatlar cirodan düşülmez;
+ * ayrı tahsilat performansı olarak hesaplanır.
  */
 function computeDealerRevenue(raw, flags = {}) {
   const year = raw.year;
@@ -215,6 +217,7 @@ function computeDealerRevenue(raw, flags = {}) {
         const kind = raw.invoiceKinds.get(invoiceKey(customer.CARI_KOD, movement.BELGE_NO));
         if (kind === INVOICE_KIND_DISCOUNT && !flags.includeDiscount) continue;
         if (kind === INVOICE_KIND_INVESTMENT && !flags.includeInvestment) continue;
+        if (kind === INVOICE_KIND_CONTRIBUTION && !flags.includeContribution) continue;
         ciroMonths[month] += netCents;
       } else if (type === 'C') {
         if (flags.includeReturn) ciroMonths[month] += netCents;

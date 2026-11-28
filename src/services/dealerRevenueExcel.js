@@ -69,8 +69,8 @@ function buildDealerRevenueWorkbook(data) {
   const summary = data.summary || {};
   const flags = data.flags || {};
   const included = [
-    'Normal faturalar',
-    'İşletme katkı payı',
+    'Normal ticari mal satışı',
+    ...(flags.includeContribution ? ['İşletme katkı payı'] : []),
     ...(flags.includeDevir ? ['Devirler'] : []),
     ...(flags.includeDiscount ? ['İskonto faturaları'] : []),
     ...(flags.includeInvestment ? ['Yatırım faturaları'] : []),

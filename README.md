@@ -9,7 +9,7 @@ Kullanıcı bazlı şube ve SQL Server veritabanı seçimiyle salt okunur cari y
 - Temsilci performansları: seçilen dönem için temsilci başına ciro, tahsilat, tahsilat oranı, açık bakiye, 30+ gecikmiş tutar, ortalama tahsilat süresi, cari bakiye dönüş hızı, 1 TL ciro için taşınan bakiye, bayi başına ortalama bakiye/gecikme ve en yüksek/en gecikmiş 10 bayi.
 - Temsilci performans raporunu Excel (`.xlsx`) olarak indirme.
 - Bayi ciro analizi: seçilen yıl için bayi bazında Ocak–Aralık aylık ciro sütunları, yıllık ciro, tahsilat, tahsilat oranı, açık bakiye, 30+ gecikmiş tutar ve ortalama tahsilat süresi.
-- Bayi ciro analizinde devir, iskonto, yatırım ve iade faturalarını isteğe bağlı olarak ciroya dahil etme; varsayılan olarak hariç tutma.
+- Bayi ciro analizinde devir, iskonto, yatırım, işletme katkı payı ve iade faturalarını isteğe bağlı olarak ciroya dahil etme; varsayılan olarak yalnızca normal ticari mal satışını gösterme.
 - Bayi ciro analizini Excel (`.xlsx`) olarak indirme.
 - Aynı gün fatura/tahsilat eşleştirmesi ve kalan tahsilatların en eski faturalara FIFO uygulanması.
 - Ayarlar ekranından ERP sunucu, port, kullanıcı ve şifre değiştirme; bağlantı testi.
@@ -226,14 +226,15 @@ API uçları (oturumdaki kullanıcının veritabanı/şube kapsamıyla):
 
 ### Ciro kuralları
 
-Varsayılan ciro, **normal satış faturaları** ile **işletme katkı payı** faturalarını içerir. Aşağıdaki kalemler varsayılan olarak hariçtir ve tablonun üzerindeki işaretlerle ciroya dahil edilebilir:
+Varsayılan ciro, **yalnızca normal ticari mal satış faturalarını** içerir. Aşağıdaki kalemler varsayılan olarak hariçtir ve tablonun üzerindeki işaretlerle ciroya dahil edilebilir:
 
 - **Devirler:** `A` hareketleri. Dahil edildiğinde devir tutarı ilgili aya eklenir.
 - **İskonto faturaları:** Tüm stok kalemleri **İSKONTO** olan `B` faturaları. Dahil edildiğinde fatura tutarı ciroya eklenir.
 - **Yatırım faturaları:** Tüm stok kalemleri **YATIRIM KATKI PAYI** olan `B` faturaları (BERMER2026’da `Y002`). Dahil edildiğinde fatura tutarı ciroya eklenir.
+- **İşletme katkı payı:** Tüm stok kalemleri **İŞLETME KATKI PAYI** olan `B` faturaları. Dahil edildiğinde alacak yönlü tutar cirodan düşülür.
 - **İade faturaları:** `C` hareketleri. Dahil edildiğinde iade tutarı cirodan düşülür.
 
-Bir faturada normal stok kalemi de varsa fatura normal satış olarak değerlendirilir. Ciro dışındaki `D/G/K` tahsilat hareketleri ciroya dahil edilmez.
+Bir faturada normal stok kalemi de varsa fatura normal satış olarak değerlendirilir. **Tahsilatlar cirodan düşülmez**; `D/G/K` tahsilat hareketleri yalnızca tahsilat performansı sütunlarında gösterilir.
 
 ### Tahsilat performansı
 
@@ -249,9 +250,9 @@ Bir faturada normal stok kalemi de varsa fatura normal satış olarak değerlend
 - Excel çıktısında aylık ciro, yıllık ciro, tahsilat, tahsilat oranı, açık bakiye, 30+ gecikmiş ve ortalama tahsilat sütunları bulunur.
 - Liste için `revenue.view`, Excel çıktısı için `revenue.export` yetkisi gerekir. Excel indirme `revenue.export` olarak işlem kaydına yazılır.
 - API:
-  - `GET /api/dealer-revenue?year=2026&devir=0&iskonto=0&yatirim=0&iade=0`
-  - `POST /api/dealer-revenue/refresh` gövde: `{ "year": 2026, "devir": "0", "iskonto": "0", "yatirim": "0", "iade": "0" }`
-  - `GET /api/dealer-revenue/export.xlsx?year=2026&devir=0&iskonto=0&yatirim=0&iade=0`
+  - `GET /api/dealer-revenue?year=2026&devir=0&iskonto=0&yatirim=0&katki=0&iade=0`
+  - `POST /api/dealer-revenue/refresh` gövde: `{ "year": 2026, "devir": "0", "iskonto": "0", "yatirim": "0", "katki": "0", "iade": "0" }`
+  - `GET /api/dealer-revenue/export.xlsx?year=2026&devir=0&iskonto=0&yatirim=0&katki=0&iade=0`
 
 ## Stok Durumu
 
@@ -451,7 +452,7 @@ npm test
 node scripts/check-aging.js
 ```
 
-`npm test`, yaşlandırma eşleştirme ve kova sınırlarını, Excel çıktısını, kullanıcı kapsamını, cari ekstresi hesaplamalarını, kredi kartı tahsilatı türünü, iskonto/işletme katkı payı fatura alt türlerini, tür bazlı özeti, fonlama/mevduat faizi hesabını, stok birim dönüşümü/ürün adından litre çıkarımı/manuel litre girişi/ambalaj filtresi/FIFO yaşı/Excel çıktısını, temsilci performansı ciro/tahsilat/bakiye/gecikme/cari bakiye dönüş hızı/Top 10/Excel hesaplarını ve bayi ciro analizi aylık ciro/devir/iskonto/yatırım/iade/tahsilat/Excel hesaplarını kapsayan birim testlerini çalıştırır. `check-aging.js` gerçek ERP verisiyle kontrol toplamını doğrular; ERP erişimi gerektirir.
+`npm test`, yaşlandırma eşleştirme ve kova sınırlarını, Excel çıktısını, kullanıcı kapsamını, cari ekstresi hesaplamalarını, kredi kartı tahsilatı türünü, iskonto/işletme katkı payı fatura alt türlerini, tür bazlı özeti, fonlama/mevduat faizi hesabını, stok birim dönüşümü/ürün adından litre çıkarımı/manuel litre girişi/ambalaj filtresi/FIFO yaşı/Excel çıktısını, temsilci performansı ciro/tahsilat/bakiye/gecikme/cari bakiye dönüş hızı/Top 10/Excel hesaplarını ve bayi ciro analizi aylık ciro/devir/iskonto/yatırım/işletme katkı payı/iade/tahsilat/Excel hesaplarını kapsayan birim testlerini çalıştırır. `check-aging.js` gerçek ERP verisiyle kontrol toplamını doğrular; ERP erişimi gerektirir.
 
 ## Dizin Yapısı
 

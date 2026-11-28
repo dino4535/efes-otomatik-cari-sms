@@ -84,35 +84,50 @@ const DEFAULT_FLAGS = {
   includeDevir: false,
   includeDiscount: false,
   includeInvestment: false,
+  includeContribution: false,
   includeReturn: false,
 };
 const ALL_FLAGS = {
   includeDevir: true,
   includeDiscount: true,
   includeInvestment: true,
+  includeContribution: true,
   includeReturn: true,
 };
 
-test('bayi ciro analizi devir, iskonto, yatırım ve iadeyi varsayılan olarak hariç tutar', () => {
+test('bayi ciro analizi devir, iskonto, yatırım, işletme katkı payı ve iadeyi varsayılan olarak hariç tutar', () => {
   const data = computeDealerRevenue(sampleRaw(), DEFAULT_FLAGS);
   const c1 = data.dealers.find((dealer) => dealer.cariKod === 'C1');
   const c2 = data.dealers.find((dealer) => dealer.cariKod === 'C2');
 
   assert.equal(data.summary.dealerCount, 2);
-  assert.equal(data.summary.ciro, 6500);
+  assert.equal(data.summary.ciro, 6000);
   assert.equal(data.summary.tahsilat, 5000);
-  assert.equal(data.summary.collectionRate, 76.9);
+  assert.equal(data.summary.collectionRate, 83.3);
 
-  assert.equal(c1.ciro, 5500);
+  assert.equal(c1.ciro, 5000);
   assert.equal(c1.tahsilat, 5000);
-  assert.equal(c1.collectionRate, 90.9);
+  assert.equal(c1.collectionRate, 100);
   assert.equal(c1.totalDebt, 4200);
   assert.equal(c1.overdue30, 4200);
-  assert.deepEqual(c1.months, [0, 5000, 0, 0, 500, 0, 0, 0, 0, 0, 0, 0]);
+  assert.deepEqual(c1.months, [0, 5000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 
   assert.equal(c2.ciro, 1000);
   assert.equal(c2.tahsilat, 0);
   assert.equal(c2.collectionRate, 0);
+});
+
+test('işletme katkı payı yalnızca kendi işareti açıldığında ciroya eklenir', () => {
+  const data = computeDealerRevenue(sampleRaw(), {
+    ...DEFAULT_FLAGS,
+    includeContribution: true,
+  });
+  const c1 = data.dealers.find((dealer) => dealer.cariKod === 'C1');
+
+  assert.equal(data.summary.ciro, 6500);
+  assert.equal(data.summary.collectionRate, 76.9);
+  assert.equal(c1.ciro, 5500);
+  assert.deepEqual(c1.months, [0, 5000, 0, 0, 500, 0, 0, 0, 0, 0, 0, 0]);
 });
 
 test('bayi ciro analizi seçenekler açıldığında devir, iskonto, yatırım ve iadeyi dahil eder', () => {
@@ -161,11 +176,11 @@ test('bayi ciro analizi Excel çıktısı aylık ve tahsilat sütunlarını içe
   assert.equal(sheet.getCell('U6').value, 'Ort. Tahsilat (Gün)');
   assert.equal(sheet.getCell('A7').value, 'C1');
   assert.equal(sheet.getCell('E7').value, 5000);
-  assert.equal(sheet.getCell('P7').value, 5500);
+  assert.equal(sheet.getCell('P7').value, 5000);
   assert.equal(sheet.getCell('Q7').value, 5000);
-  assert.equal(sheet.getCell('R7').value, 90.9);
+  assert.equal(sheet.getCell('R7').value, 100);
   assert.equal(sheet.getCell('A9').value, 'TOPLAM');
-  assert.equal(sheet.getCell('P9').value, 6500);
+  assert.equal(sheet.getCell('P9').value, 6000);
 
   const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
   const readWorkbook = new ExcelJS.Workbook();

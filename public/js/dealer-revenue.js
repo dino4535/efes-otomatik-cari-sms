@@ -16,6 +16,7 @@
     includeDevir: el('revIncludeDevir'),
     includeDiscount: el('revIncludeDiscount'),
     includeInvestment: el('revIncludeInvestment'),
+    includeContribution: el('revIncludeContribution'),
     includeReturn: el('revIncludeReturn'),
     meta: el('revMeta'),
     tableCount: el('revTableCount'),
@@ -203,8 +204,8 @@
     if (!state.data) return;
     const data = state.data;
     const included = [
-      'Normal faturalar',
-      'İşletme katkı payı',
+      'Normal satış faturaları',
+      ...(data.flags.includeContribution ? ['İşletme katkı payı'] : []),
       ...(data.flags.includeDevir ? ['Devirler'] : []),
       ...(data.flags.includeDiscount ? ['İskonto faturaları'] : []),
       ...(data.flags.includeInvestment ? ['Yatırım faturaları'] : []),
@@ -221,6 +222,7 @@
         devir: data.flags.includeDevir ? '1' : '0',
         iskonto: data.flags.includeDiscount ? '1' : '0',
         yatirim: data.flags.includeInvestment ? '1' : '0',
+        katki: data.flags.includeContribution ? '1' : '0',
         iade: data.flags.includeReturn ? '1' : '0',
       });
       els.export.href = `/api/dealer-revenue/export.xlsx?${params.toString()}`;
@@ -246,6 +248,7 @@
     params.set('devir', els.includeDevir.checked ? '1' : '0');
     params.set('iskonto', els.includeDiscount.checked ? '1' : '0');
     params.set('yatirim', els.includeInvestment.checked ? '1' : '0');
+    params.set('katki', els.includeContribution.checked ? '1' : '0');
     params.set('iade', els.includeReturn.checked ? '1' : '0');
     return params;
   }
@@ -269,6 +272,7 @@
             devir: els.includeDevir.checked ? '1' : '0',
             iskonto: els.includeDiscount.checked ? '1' : '0',
             yatirim: els.includeInvestment.checked ? '1' : '0',
+            katki: els.includeContribution.checked ? '1' : '0',
             iade: els.includeReturn.checked ? '1' : '0',
           },
         });
@@ -302,7 +306,13 @@
     });
 
     els.year.addEventListener('change', () => load(false));
-    for (const toggle of [els.includeDevir, els.includeDiscount, els.includeInvestment, els.includeReturn]) {
+    for (const toggle of [
+      els.includeDevir,
+      els.includeDiscount,
+      els.includeInvestment,
+      els.includeContribution,
+      els.includeReturn,
+    ]) {
       toggle.addEventListener('change', () => load(false));
     }
 
@@ -312,6 +322,7 @@
       els.includeDevir.checked = false;
       els.includeDiscount.checked = false;
       els.includeInvestment.checked = false;
+      els.includeContribution.checked = false;
       els.includeReturn.checked = false;
       state.filters = { search: '', rep: '' };
       state.page = 1;
