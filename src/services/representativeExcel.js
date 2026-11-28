@@ -14,7 +14,7 @@ const HEADERS = [
   '30+ Gecikmiş',
   'Gecikmiş Cari',
   'Ort. Tahsilat (Gün)',
-  'Para Dönüş Hızı',
+  'Cari Bakiye Dönüş Hızı',
   '1 TL Ciro İçin Bakiye',
   'Bayi Başı Ort. Bakiye',
   'Bayi Başı Ort. Gecikme',
@@ -167,7 +167,7 @@ function addPerformanceSheet(workbook, data) {
         cell.numFmt = '0.0';
         cell.alignment = { vertical: 'middle', horizontal: 'right' };
       } else if (columnNumber === 12) {
-        cell.numFmt = '0.00"x"';
+        cell.numFmt = '0.00" kez"';
         cell.alignment = { vertical: 'middle', horizontal: 'right' };
       } else if (columnNumber === 13) {
         cell.numFmt = '0.00" TL"';
@@ -240,7 +240,7 @@ function addPerformanceSheet(workbook, data) {
       cell.numFmt = '0.0';
       cell.alignment = { vertical: 'middle', horizontal: 'right' };
     } else if (columnNumber === 12) {
-      cell.numFmt = '0.00"x"';
+      cell.numFmt = '0.00" kez"';
       cell.alignment = { vertical: 'middle', horizontal: 'right' };
     } else if (columnNumber === 13) {
       cell.numFmt = '0.00" TL"';

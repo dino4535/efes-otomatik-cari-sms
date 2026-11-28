@@ -150,12 +150,14 @@ test('temsilci performans Excel çıktısı başlık, veri ve top 10 sayfası i�
   assert.equal(sheet.getCell('A1').value, 'Temsilci Performans Raporu');
   assert.match(sheet.getCell('A2').value, /Dönem: 01\.11\.2026 - 30\.11\.2026/);
   assert.equal(sheet.getCell('A5').value, 'Temsilci');
+  assert.equal(sheet.getCell('L5').value, 'Cari Bakiye Dönüş Hızı');
   assert.equal(sheet.getCell('M5').value, '1 TL Ciro İçin Bakiye');
   assert.equal(sheet.getCell('O5').value, 'Bayi Başı Ort. Gecikme');
   assert.equal(sheet.getCell('A6').value, 'R1 (Temsilci 1)');
   assert.equal(sheet.getCell('D6').value, 1400);
   assert.equal(sheet.getCell('E6').value, 2400);
   assert.equal(sheet.getCell('F6').value, 171.4);
+  assert.equal(sheet.getCell('L6').value, 0.93);
   assert.equal(sheet.getCell('M6').value, 0.71);
   assert.equal(sheet.getCell('A9').value, 'TOPLAM');
   assert.equal(sheet.getCell('D9').value, 1700);

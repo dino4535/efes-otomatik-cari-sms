@@ -141,7 +141,7 @@ function publicRep(rep) {
  * Ortalama tahsilat süresi: dönem içinde kapanan fatura/tahsilat eşleşmelerinde
  * tahsilatın efektif tarihi ile fatura tarihi arasındaki gün farkının tutarla
  * ağırlıklı ortalaması.
- * Para dönüş hızı: dönem cirosu / dönem başı ve sonu bakiyesinin ortalaması.
+ * Cari bakiye dönüş hızı: dönem cirosu / dönem başı ve sonu bakiyesinin ortalaması.
  */
 function computeRepresentativePerformance({
   customers = [],

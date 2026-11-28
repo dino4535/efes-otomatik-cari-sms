@@ -30,6 +30,8 @@
     kpiOverdueSub: el('repKpiOverdueSub'),
     kpiDays: el('repKpiDays'),
     kpiDaysSub: el('repKpiDaysSub'),
+    kpiTurnover: el('repKpiTurnover'),
+    kpiTurnoverSub: el('repKpiTurnoverSub'),
     kpiBalancePerCiro: el('repKpiBalancePerCiro'),
     kpiBalancePerCiroSub: el('repKpiBalancePerCiroSub'),
     noteSummary: el('repNoteSummary'),
@@ -68,7 +70,7 @@
 
   function turnover(value) {
     if (value === null || value === undefined) return '—';
-    return `${turnoverFormat.format(Number(value))}x`;
+    return `${turnoverFormat.format(Number(value))} kez`;
   }
 
   function perCiro(value) {
@@ -135,7 +137,12 @@
       summary.totalDebt > 0 ? (summary.overdue30 / summary.totalDebt) * 100 : null,
     )} pay`;
     els.kpiDays.textContent = days(summary.avgCollectionDays);
-    els.kpiDaysSub.textContent = `Dönüş hızı ${turnover(summary.moneyTurnover)}`;
+    els.kpiDaysSub.textContent = 'Fatura tarihinden tahsilata';
+    els.kpiTurnover.textContent = turnover(summary.moneyTurnover);
+    els.kpiTurnoverSub.textContent =
+      summary.moneyTurnover === null || summary.moneyTurnover === undefined
+        ? 'Hesaplanamadı'
+        : `1 TL bakiye = ${turnoverFormat.format(Number(summary.moneyTurnover))} TL ciro`;
     els.kpiBalancePerCiro.textContent = perCiro(summary.balancePerCiro);
     els.kpiBalancePerCiroSub.textContent =
       summary.balancePerCiro === null || summary.balancePerCiro === undefined
@@ -145,9 +152,9 @@
     if (els.noteSummary) {
       const averagePerCiro = summary.moneyTurnover > 0 ? 1 / summary.moneyTurnover : null;
       els.noteSummary.innerHTML =
-        `Bu dönemde para dönüş hızı <strong>${turnover(summary.moneyTurnover)}</strong>. ` +
-        `Ortalama bakiye üzerinden 1 TL ciro için <strong>${perCiro(averagePerCiro)}</strong>, ` +
-        `dönem sonu toplam bakiyesi üzerinden <strong>${perCiro(summary.balancePerCiro)}</strong> cari bakiye taşındı.`;
+        `Bu dönemde cari bakiye dönüş hızı <strong>${turnover(summary.moneyTurnover)}</strong>. ` +
+        `Ortalama bakiyeye göre 1 TL ciro için <strong>${perCiro(averagePerCiro)}</strong>, ` +
+        `dönem sonu toplam bakiyesine göre <strong>${perCiro(summary.balancePerCiro)}</strong> cari bakiye taşındı.`;
     }
   }
 

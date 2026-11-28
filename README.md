@@ -6,7 +6,7 @@ Kullanıcı bazlı şube ve SQL Server veritabanı seçimiyle salt okunur cari y
 
 - Fatura tarihine göre cari yaşlandırma: `0-14`, `15-21`, `22-30`, `31-45`, `46-60`, `61+` ve ayrıca `30+` toplamı.
 - Yaşlandırma listesinde ve Excel çıktısında carinin ERP **plasiyer/temsilci** kodu ve açıklaması.
-- Temsilci performansları: seçilen dönem için temsilci başına ciro, tahsilat, tahsilat oranı, açık bakiye, 30+ gecikmiş tutar, ortalama tahsilat süresi, paranın dönüş hızı, 1 TL ciro için taşınan bakiye, bayi başına ortalama bakiye/gecikme ve en yüksek/en gecikmiş 10 bayi.
+- Temsilci performansları: seçilen dönem için temsilci başına ciro, tahsilat, tahsilat oranı, açık bakiye, 30+ gecikmiş tutar, ortalama tahsilat süresi, cari bakiye dönüş hızı, 1 TL ciro için taşınan bakiye, bayi başına ortalama bakiye/gecikme ve en yüksek/en gecikmiş 10 bayi.
 - Temsilci performans raporunu Excel (`.xlsx`) olarak indirme.
 - Aynı gün fatura/tahsilat eşleştirmesi ve kalan tahsilatların en eski faturalara FIFO uygulanması.
 - Ayarlar ekranından ERP sunucu, port, kullanıcı ve şifre değiştirme; bağlantı testi.
@@ -201,15 +201,15 @@ API uçları (oturumdaki kullanıcının veritabanı/şube kapsamıyla):
 - **Açık bakiye:** Yaşlandırma motorunun dönem sonu itibarıyla hesapladığı açık fatura borcu.
 - **30+ gecikmiş:** 31-45, 46-60 ve 61+ gün aralıklarındaki açık borç toplamı.
 - **Ortalama tahsilat süresi:** Dönem içinde kapanan fatura/tahsilat eşleşmelerinde, tahsilatın efektif tarihi (çekte vade) ile fatura tarihi arasındaki gün farkının tutarla ağırlıklı ortalamasıdır. Peşin fatura eşleştirmesi yaşlandırmadaki varsayılan kuralla aynıdır.
-- **Para dönüş hızı:** Dönem cirosu ÷ ortalama bakiye. Ortalama bakiye, dönem başı ve dönem sonu cari bakiyelerinin ortalamasıdır; ortalama bakiye sıfır veya negatifse boş bırakılır. Örneğin `0,60x`, ortalama 1 TL cari bakiyenin dönemde 0,60 TL ciro ürettiğini; tersinden 1 TL ciro için ortalama `1 ÷ 0,60 = 1,67 TL` cari bakiye taşındığını gösterir. Dönem 30 günse yaklaşık dönüş süresi `30 ÷ 0,60 = 50 gün` olur.
-- **1 TL ciro için bakiye:** Dönem sonu toplam cari bakiyesi ÷ dönem cirosu. Para dönüş hızından farklı olarak ortalama bakiyeyi değil, dönem sonundaki toplam bakiyeyi kullanır. Örneğin dönem sonu toplam bakiye 10.000.000 TL ve ciro 6.000.000 TL ise değer `1,67 TL` olur. Ciro sıfır veya negatifse boş bırakılır.
+- **Cari bakiye dönüş hızı:** Dönem cirosu ÷ ortalama cari bakiye. Ortalama cari bakiye, dönem başı ve dönem sonu bakiyenin ortalamasıdır; ortalama bakiye sıfır veya negatifse boş bırakılır. `0,60 kez`, ortalama 1 TL cari bakiyenin dönemde 0,60 TL ciro ürettiğini; yani 1 TL ciro için ortalama `1,67 TL` cari bakiye taşındığını gösterir. Dönem 30 günse yaklaşık dönüş süresi `50 gün` olur. Yüksek değer bakiyenin daha hızlı döndüğünü, düşük değer daha uzun süre bağlı kaldığını gösterir; tek başına iyi/kötü değildir, vade yapısıyla birlikte okunmalıdır.
+- **1 TL ciro için bakiye:** Dönem sonu toplam cari bakiyesi ÷ dönem cirosu. Cari bakiye dönüş hızından farklı olarak ortalama bakiyeyi değil, dönem sonundaki toplam bakiyeyi kullanır. Örneğin dönem sonu toplam bakiye 10.000.000 TL ve ciro 6.000.000 TL ise değer `1,67 TL` olur. Ciro sıfır veya negatifse boş bırakılır.
 - **Bayi başına ortalama bakiye/gecikme:** Açık bakiye veya 30+ gecikmiş tutar ÷ dönemde hareketi olan cari sayısı.
 - **Top 10 listeleri:** Kapsamdaki cariler arasında açık bakiyesi en yüksek 10 bayi ve 30+ gecikmiş tutarı en yüksek 10 bayi.
 
 ### Ekran ve dışa aktarma
 
 - Tarih aralığı, temsilci ve metin araması ile filtreleme; sayfa yenilemede 60 saniyelik önbellek.
-- Temsilci tablosunda cari/borçlu sayısı, ciro, tahsilat, tahsilat oranı, açık bakiye, 30+ gecikmiş, gecikmiş cari sayısı, ortalama tahsilat süresi, dönüş hızı, 1 TL ciro için bakiye ve bayi başına ortalamalar.
+- Temsilci tablosunda cari/borçlu sayısı, ciro, tahsilat, tahsilat oranı, açık bakiye, 30+ gecikmiş, gecikmiş cari sayısı, ortalama tahsilat süresi, cari bakiye dönüş hızı, 1 TL ciro için bakiye ve bayi başına ortalamalar.
 - Excel çıktısında **Temsilci Performansı** ve **Top 10 Bayi** sayfaları bulunur.
 - Liste için `representatives.view`, Excel çıktısı için `representatives.export` yetkisi gerekir. Excel indirme `representatives.export` olarak işlem kaydına yazılır.
 - API:
@@ -413,7 +413,7 @@ npm test
 node scripts/check-aging.js
 ```
 
-`npm test`, yaşlandırma eşleştirme ve kova sınırlarını, Excel çıktısını, kullanıcı kapsamını, cari ekstresi hesaplamalarını, kredi kartı tahsilatı türünü, iskonto/işletme katkı payı fatura alt türlerini, tür bazlı özeti, fonlama/mevduat faizi hesabını, stok birim dönüşümü/ürün adından litre çıkarımı/manuel litre girişi/ambalaj filtresi/FIFO yaşı/Excel çıktısını ve temsilci performansı ciro/tahsilat/bakiye/gecikme/dönüş hızı/Top 10/Excel hesaplarını kapsayan birim testlerini çalıştırır. `check-aging.js` gerçek ERP verisiyle kontrol toplamını doğrular; ERP erişimi gerektirir.
+`npm test`, yaşlandırma eşleştirme ve kova sınırlarını, Excel çıktısını, kullanıcı kapsamını, cari ekstresi hesaplamalarını, kredi kartı tahsilatı türünü, iskonto/işletme katkı payı fatura alt türlerini, tür bazlı özeti, fonlama/mevduat faizi hesabını, stok birim dönüşümü/ürün adından litre çıkarımı/manuel litre girişi/ambalaj filtresi/FIFO yaşı/Excel çıktısını ve temsilci performansı ciro/tahsilat/bakiye/gecikme/cari bakiye dönüş hızı/Top 10/Excel hesaplarını kapsayan birim testlerini çalıştırır. `check-aging.js` gerçek ERP verisiyle kontrol toplamını doğrular; ERP erişimi gerektirir.
 
 ## Dizin Yapısı
 

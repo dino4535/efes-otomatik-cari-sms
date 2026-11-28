@@ -44,6 +44,11 @@
     <strong class="kpi-value" id="repKpiDays">—</strong>
     <span class="kpi-sub" id="repKpiDaysSub">Fatura → tahsilat</span>
   </article>
+  <article class="kpi-card">
+    <span class="kpi-label">Cari Bakiye Dönüş Hızı</span>
+    <strong class="kpi-value" id="repKpiTurnover">—</strong>
+    <span class="kpi-sub" id="repKpiTurnoverSub">1 TL bakiye kaç TL ciro üretti?</span>
+  </article>
   <article class="kpi-card kpi-muted">
     <span class="kpi-label">1 TL Ciro İçin Bakiye</span>
     <strong class="kpi-value" id="repKpiBalancePerCiro">—</strong>
@@ -87,7 +92,7 @@
     <div class="toolbar-note">
       <span class="dot dot-green"></span> Ciro / tahsilat
       <span class="dot dot-red"></span> 30+ gecikmiş
-      <span class="muted">· Para dönüş hızı = ciro ÷ ortalama bakiye</span>
+      <span class="muted">· Bakiye dönüş hızı = ciro ÷ ortalama bakiye</span>
     </div>
   </div>
 
@@ -105,7 +110,7 @@
           <th class="num">30+ Gecikmiş</th>
           <th class="num">Gecikmiş Cari</th>
           <th class="num">Ort. Tahsilat</th>
-          <th class="num">Dönüş Hızı</th>
+          <th class="num" title="Ciro ÷ Ortalama Cari Bakiye. 0,60 kez = 1 TL ortalama bakiye 0,60 TL ciro üretti.">Bakiye Dönüş Hızı</th>
           <th class="num">1 TL Ciro İçin Bakiye</th>
           <th class="num">Bayi Başı Bakiye</th>
           <th class="num">Bayi Başı Gecikme</th>
@@ -173,51 +178,48 @@
 <div class="card rep-note-card">
   <div class="card-head">
     <div>
-      <h3>Para Dönüş Hızı Nasıl Okunur?</h3>
-      <p class="muted">Dönem cirosu ile cari bakiyenin ilişkisi</p>
+      <h3>Cari Bakiye Dönüş Hızı Nedir?</h3>
+      <p class="muted">Satışın cari bakiyeyi ne kadar hızlı döndürdüğünü gösterir</p>
     </div>
   </div>
 
   <p class="hint" id="repNoteSummary">
-    Bu dönemde para dönüş hızı <strong>—</strong>. Ortalama bakiye üzerinden 1 TL ciro için
-    <strong>—</strong> TL, dönem sonu toplam bakiyesi üzerinden <strong>—</strong> TL cari bakiye taşındı.
+    Bu dönemde cari bakiye dönüş hızı <strong>—</strong>. Ortalama bakiyeye göre 1 TL ciro için
+    <strong>—</strong> TL, dönem sonu toplam bakiyesine göre <strong>—</strong> TL cari bakiye taşındı.
   </p>
 
   <div class="rep-note-grid">
     <section>
-      <h4>Para Dönüş Hızı</h4>
+      <h4>Cari Bakiye Dönüş Hızı</h4>
       <p><code>Ciro ÷ Ortalama Cari Bakiye</code></p>
+      <p>Ortalama cari bakiye, dönem başı ve dönem sonu bakiyenin ortalamasıdır.</p>
+      <ul class="rep-note-list">
+        <li><strong>0,60 kez:</strong> ortalama 1 TL bakiye, dönemde 0,60 TL ciro üretti.</li>
+        <li>Yani 1 TL ciro için ortalama <strong>1,67 TL</strong> bakiye taşındı.</li>
+        <li>Dönem 30 günse para yaklaşık <strong>50 günde</strong> döndü.</li>
+      </ul>
       <p>
-        Ortalama cari bakiye, dönem başı ve dönem sonu bakiyelerinin ortalamasıdır:
-        <code>(Dönem Başı + Dönem Sonu) ÷ 2</code>.
-      </p>
-      <p>
-        <strong>0,60x</strong> örneği: ortalama 1 TL cari bakiye, dönemde 0,60 TL ciro üretmiştir.
-        Tersinden, 1 TL ciro için ortalama <strong>1 ÷ 0,60 = 1,67 TL</strong> cari bakiye taşınmıştır.
-        Dönem 30 gün ise yaklaşık dönüş süresi <strong>30 ÷ 0,60 = 50 gün</strong> olur.
+        <strong>Yüksek değer:</strong> bakiye daha hızlı dönüyor.
+        <strong>Düşük değer:</strong> bakiye daha uzun süre bağlı kalıyor.
+        Tek başına iyi veya kötü değildir; vade yapısıyla birlikte okunmalıdır.
       </p>
     </section>
 
     <section>
       <h4>1 TL Ciro İçin Bakiye</h4>
       <p><code>Dönem Sonu Toplam Cari Bakiye ÷ Ciro</code></p>
+      <p>Dönem sonunda 1 TL ciroya karşılık ne kadar cari bakiye taşındığını gösterir.</p>
+      <p>Örnek: 10.000.000 TL bakiye ÷ 6.000.000 TL ciro = <strong>1,67 TL</strong>.</p>
       <p>
-        Bu sütun ortalama bakiyeyi değil, <strong>dönem sonundaki toplam cari bakiyeyi</strong> kullanır.
-        Örneğin dönem sonu toplam bakiye 10.000.000 TL ve dönem cirosu 6.000.000 TL ise
-        <strong>10.000.000 ÷ 6.000.000 = 1,67 TL</strong> bakiye taşınmıştır.
-      </p>
-      <p>
-        Değer 1’in altındaysa dönem cirosu dönem sonu bakiyesinden büyüktür; 1’in üzerindeyse
-        ciroya göre daha yüksek bakiye taşınıyor demektir. Ciro sıfır veya negatifse değer gösterilmez.
+        <strong>1’in altında:</strong> ciro bakiyeden büyük.
+        <strong>1’in üzerinde:</strong> bakiye ciroya göre yüksek.
       </p>
     </section>
   </div>
 
   <p class="hint">
-    Ciro, dönem içindeki B faturalarının net borcundan C iade faturalarının net alacağı düşülerek hesaplanır.
-    Tahsilat; nakit, çek ve kart hareketlerinin net alacağıdır. Ortalama tahsilat süresi, dönem içinde kapanan
-    fatura/tahsilat eşleşmelerinde tahsilatın efektif tarihi ile fatura tarihi arasındaki gün farkının tutarla
-    ağırlıklı ortalamasıdır. Çeklerde vade tarihi esas alınır.
+    Ciro, dönem içindeki faturalardan iadeler düşülerek hesaplanır. Tahsilat; nakit, çek ve kart
+    tahsilatlarını kapsar. Çeklerde vade tarihi esas alınır.
   </p>
 </div>
 
