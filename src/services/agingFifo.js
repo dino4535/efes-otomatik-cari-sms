@@ -25,8 +25,6 @@ const CARRY_OVER_LOOKBACK_YEARS = 2;
 const UNGROUPED = '(Grupsuz)';
 const UNASSIGNED_TAHSILDAR = '(Atanmamış)';
 const DEFAULT_GROUP_LESS_GROUP = '02';
-const CUSTOM_ALKOL_GROUP = 'ALKOL';
-const CUSTOM_ALKOL_NAME = 'AĞIR ALKOL';
 const GROUP_LESS_STOCK_GROUPS = new Map([
   ['152768', DEFAULT_GROUP_LESS_GROUP],
   ['152775', DEFAULT_GROUP_LESS_GROUP],
@@ -242,21 +240,15 @@ function previousYearDatabase(database) {
 
 function buildGroupAliasMap(groupNames) {
   // ERP'de bira grubu bazen "2", bazen "02" olarak girilmiş. EFES grubu
-  // (gelir-gider, depozito) da bira grubuyla aynı kabul edilir. RAKI ve
-  // DİSTİLE grupları tek bir AĞIR ALKOL grubunda birleştirilir.
+  // (gelir-gider, depozito) da bira grubuyla aynı kabul edilir.
   const aliases = new Map([
     ['2', '02'],
     ['EFES', '02'],
-    ['05', CUSTOM_ALKOL_GROUP],
-    ['07', CUSTOM_ALKOL_GROUP],
   ]);
   for (const [code, name] of groupNames) {
     const upper = String(name || '').toLocaleUpperCase('tr');
     if (upper.includes('DEPOZİTO') || upper.includes('DEPOZITO')) {
       aliases.set(code, '02');
-    }
-    if (upper.includes('RAKI') || upper.includes('DİSTİLE') || upper.includes('DISTILE')) {
-      aliases.set(code, CUSTOM_ALKOL_GROUP);
     }
   }
   return aliases;
@@ -274,13 +266,8 @@ function applyGroupAliases(stockGroupMap, groupNames) {
   const normalizedGroupNames = new Map();
   for (const [code, name] of groupNames) {
     const target = aliases.get(code) || code;
-    if (target === CUSTOM_ALKOL_GROUP) {
-      normalizedGroupNames.set(target, CUSTOM_ALKOL_NAME);
-    } else {
-      normalizedGroupNames.set(target, nameByCode.get(target) || name || target);
-    }
+    normalizedGroupNames.set(target, nameByCode.get(target) || name || target);
   }
-  normalizedGroupNames.set(CUSTOM_ALKOL_GROUP, CUSTOM_ALKOL_NAME);
 
   return { stockGroupMap: normalizedStockGroupMap, groupNames: normalizedGroupNames };
 }
