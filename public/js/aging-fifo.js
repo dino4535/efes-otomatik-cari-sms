@@ -82,19 +82,20 @@
     return `${invoice.cariKod}\u0000${invoice.belgeNo}`;
   }
 
-  function filteredInvoices() {
+  function filteredInvoices({ ignoreBucket = false } = {}) {
     if (!state.data) return [];
     const needle = state.filters.search.toLocaleLowerCase('tr');
     const rows = state.invoices.filter((invoice) => {
       if (state.filters.group && invoice.groupCode !== state.filters.group) return false;
       if (state.filters.status && invoice.status !== state.filters.status) return false;
-      if (state.filters.bucket && invoice.bucket !== state.filters.bucket) return false;
+      if (!ignoreBucket && state.filters.bucket && invoice.bucket !== state.filters.bucket) return false;
       if (state.filters.onlyOverdue && !invoice.overdue) return false;
       if (!needle) return true;
       const haystack = [
         invoice.cariKod,
         invoice.cariIsim,
         invoice.temsilci,
+        invoice.tahsildarKod,
         invoice.belgeNo,
         invoice.groupCode,
         invoice.groupName,
@@ -196,8 +197,96 @@
         || a.cariIsim.localeCompare(b.cariIsim, 'tr'));
   }
 
+  function summarizeInvoices(rows) {
+    const buckets = emptyBucketMap();
+    const invoiceKeys = new Set();
+    const openInvoiceKeys = new Set();
+    const partialInvoiceKeys = new Set();
+    const overdueInvoiceKeys = new Set();
+    const customerKeys = new Set();
+    const overdueCustomerKeys = new Set();
+    let totalDebt = 0;
+    let openTotal = 0;
+    let partialTotal = 0;
+    let overdue = 0;
+
+    for (const invoice of rows) {
+      const amount = Number(invoice.remaining || 0);
+      const key = invoiceKey(invoice);
+      invoiceKeys.add(key);
+      customerKeys.add(invoice.cariKod);
+      if (invoice.status === 'partial') {
+        partialTotal += amount;
+        partialInvoiceKeys.add(key);
+      } else {
+        openTotal += amount;
+        openInvoiceKeys.add(key);
+      }
+      if (invoice.overdue) {
+        overdue += amount;
+        overdueInvoiceKeys.add(key);
+        overdueCustomerKeys.add(invoice.cariKod);
+      }
+      buckets[invoice.bucket] += amount;
+      totalDebt += amount;
+    }
+
+    return {
+      debtorCount: customerKeys.size,
+      overdueCustomerCount: overdueCustomerKeys.size,
+      invoiceCount: invoiceKeys.size,
+      openInvoiceCount: openInvoiceKeys.size,
+      partialInvoiceCount: partialInvoiceKeys.size,
+      overdueInvoiceCount: overdueInvoiceKeys.size,
+      totalDebt,
+      openTotal,
+      partialTotal,
+      overdue,
+      overdueRatio: totalDebt > 0 ? (overdue / totalDebt) * 100 : 0,
+      buckets,
+    };
+  }
+
+  function filteredTahsildar() {
+    const rows = filteredInvoices();
+    const map = new Map();
+    for (const invoice of rows) {
+      const tahsildarKod = String(invoice.tahsildarKod || '').trim() || '(Atanmamış)';
+      let tahsildar = map.get(tahsildarKod);
+      if (!tahsildar) {
+        tahsildar = {
+          tahsildarKod,
+          totalDebt: 0,
+          openTotal: 0,
+          partialTotal: 0,
+          overdue: 0,
+          invoiceKeys: new Set(),
+          customerKeys: new Set(),
+          buckets: emptyBucketMap(),
+        };
+        map.set(tahsildarKod, tahsildar);
+      }
+      const amount = Number(invoice.remaining || 0);
+      tahsildar.totalDebt += amount;
+      if (invoice.status === 'partial') tahsildar.partialTotal += amount;
+      else tahsildar.openTotal += amount;
+      if (invoice.overdue) tahsildar.overdue += amount;
+      tahsildar.buckets[invoice.bucket] += amount;
+      tahsildar.invoiceKeys.add(invoiceKey(invoice));
+      tahsildar.customerKeys.add(invoice.cariKod);
+    }
+    return [...map.values()]
+      .map((tahsildar) => ({
+        ...tahsildar,
+        invoiceCount: tahsildar.invoiceKeys.size,
+        customerCount: tahsildar.customerKeys.size,
+      }))
+      .sort((a, b) => b.totalDebt - a.totalDebt
+        || a.tahsildarKod.localeCompare(b.tahsildarKod, 'tr'));
+  }
+
   function renderKpis() {
-    const summary = state.data.summary;
+    const summary = summarizeInvoices(filteredInvoices({ ignoreBucket: true }));
     document.getElementById('fifoKpiTotal').textContent = App.money(summary.totalDebt, true);
     document.getElementById('fifoKpiOverdue').textContent = App.money(summary.overdue, true);
     document.getElementById('fifoKpiOverdueCustomers').textContent = App.number(summary.overdueCustomerCount);
@@ -220,7 +309,7 @@
 
   function renderBucketChips() {
     if (!state.data) return;
-    const summary = state.data.summary;
+    const summary = summarizeInvoices(filteredInvoices({ ignoreBucket: true }));
     const chips = [
       `<button type="button" class="bucket-chip${state.filters.bucket ? '' : ' active'}" data-bucket="">
         <span>Tümü</span>
@@ -453,7 +542,7 @@
       ...buckets.map((bucket) => `<th class="num">${App.escapeHtml(bucket.label)}</th>`),
     ].join('');
 
-    const rows = state.data?.tahsildarGroups || [];
+    const rows = filteredTahsildar();
     const totalDebt = rows.reduce((sum, row) => sum + row.totalDebt, 0);
     const totalOverdue = rows.reduce((sum, row) => sum + row.overdue, 0);
     els.tahsildarCount.textContent = `${App.number(rows.length)} tahsildar`;

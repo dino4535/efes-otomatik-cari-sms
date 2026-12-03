@@ -833,6 +833,7 @@ function publicInvoice(row) {
     cariKod: row.cariKod,
     cariIsim: row.cariIsim,
     temsilci: row.temsilci,
+    tahsildarKod: row.tahsildarKod || '',
     belgeNo: row.belgeNo,
     date: row.date,
     days: row.days,
