@@ -13,7 +13,7 @@ Kullanıcı bazlı şube ve SQL Server veritabanı seçimiyle salt okunur cari y
 - Bayi ciro analizinde devir, iskonto, yatırım, işletme katkı payı ve iade faturalarını isteğe bağlı olarak ciroya dahil etme; varsayılan olarak yalnızca normal ticari mal satışını gösterme.
 - Bayi ciro analizini Excel (`.xlsx`) olarak indirme.
 - Aynı gün fatura/tahsilat eşleştirmesi ve kalan tahsilatların en eski faturalara FIFO uygulanması.
-- Ayrı **FIFO Cari Yaşlandırma** ekranı: direkt FIFO, tamamen açık/kısmi ödenmiş fatura ayrımı, stok grubu bazlı kalan tutar dağılımı ve kullanıcı tarafından değiştirilebilen gecikme eşiğiyle dinamik yaşlandırma kovaları.
+- Ayrı **Stok Gruplu Yaşlandırma** ekranı: direkt FIFO, tamamen açık/kısmi ödenmiş fatura ayrımı, stok grubu bazlı kalan tutar dağılımı ve kullanıcı tarafından değiştirilebilen gecikme eşiğiyle dinamik yaşlandırma kovaları.
 - Ayarlar ekranından ERP sunucu, port, kullanıcı ve şifre değiştirme; bağlantı testi.
 - Kullanıcı bazlı ERP veritabanı ve şube ataması; kullanıcılar bu değerleri değiştiremez, yalnızca sistem yöneticisi atayabilir.
 - Yönetici tarafından belirlenen TL toleransı (varsayılan `0`).
@@ -156,16 +156,18 @@ node scripts/check-aging.js
 node scripts/check-aging.js 2026-11-11
 ```
 
-## FIFO Cari Yaşlandırma
+## Stok Gruplu Yaşlandırma
 
-`/fifo-yaslandirma` ekranı mevcut cari yaşlandırmadan ayrı çalışır ve ERP'ye yalnızca okuma yapar.
+`/fifo-yaslandirma` ekranı mevcut cari yaşlandırmadan ayrı çalışır ve ERP'ye yalnızca okuma yapar. Rapor adı **Stok Gruplu Yaşlandırma** olarak güncellenmiştir; hesaplama yöntemi direkt FIFO'dur.
 
 - **Direkt FIFO:** Tahsilatlar en eski faturadan başlanarak kapatılır. Aynı gün içinde tutarı birebir aynı olan fatura/tahsilat çiftleri özel olarak eşleştirilmez; tahsilat normal FIFO akışına girer.
 - Yaş, fatura tarihi ile rapor tarihi arasındaki gün farkıdır. Gelecek tarihli faturalar rapora dahil edilmez.
 - Faturalar iki grupta ayrılır: **Tamamen Açık** (hiç ödeme yok) ve **Kısmi Ödenmiş** (ödenen tutar var, kalan tutar sıfırdan büyük).
 - Fatura kalanı, faturadaki stok kalemlerinin işaretli net tutarları (`STHAR_GCMIK × COALESCE(STHAR_NF, STHAR_BF)`) oranında stok gruplarına paylaştırılır. Grup kodu `TBLSTSABIT.GRUP_KODU`, grup adı `TBLSTGRUP.GRUP_ISIM` alanından okunur. Şube kaydı yoksa `SUBE_KODU = -1` global kaydı kullanılır.
-- Seçili veritabanı **BERMER2026** ise ve bir stok kartının grup kodu boşsa, aynı stok kodu **DINO2026**'nın tüm şube kayıtlarında aranır. DINO global (`SUBE_KODU = -1`) grubu önceliklidir; globalde yoksa şube kayıtlarındaki ilk dolu grup kullanılır. Mevcut veritabanında grup doluysa korunur, DINO grubu onu ezmez. Grup adı önce seçili veritabanından, yoksa DINO2026'dan alınır; iki veritabanında da grup bulunamazsa kart `(Grupsuz)` altında kalır. DINO2026 seçiliyken ek grup araması yapılmaz.
-- Negatif veya sıfır ağırlıklar sıfıra çekilir; tüm ağırlıklar sıfırsa kalan tutar gruplara eşit bölünür. Stok kalemi olmayan faturalar `(Grupsuz)` altında gösterilir. Kuruş yuvarlama farkı grup paylarına dağıtılır ve payların toplamı her zaman fatura kalanına eşit olur.
+- Seçili veritabanı **BERMER** ise ve bir stok kartının grup kodu boşsa, aynı stok kodu aynı yılın **DINO** veritabanında (ör. `BERMER2026` → `DINO2026`, `BERMER2025` → `DINO2025`) tüm şube kayıtlarında aranır. DINO global (`SUBE_KODU = -1`) grubu önceliklidir; globalde yoksa şube kayıtlarındaki ilk dolu grup kullanılır. Mevcut veritabanında grup doluysa korunur, DINO grubu onu ezmez. Grup adı önce seçili veritabanından, yoksa DINO'dan alınır.
+- Grup kodu `2` bira grubu kabul edilerek `02`'ye taşınır. Adında `DEPOZİTO` / `DEPOZITO` geçen gruplar **EFES** grubunda birleştirilir. Grup kodu hâlâ boşsa `152768` (EP KASA) EFES'e, diğer stok kartları `02` BİRA'ya atanır; böylece kart `(Grupsuz)` altında kalmaz.
+- Negatif veya sıfır ağırlıklar sıfıra çekilir; tüm ağırlıklar sıfırsa kalan tutar gruplara eşit bölünür. Kuruş yuvarlama farkı grup paylarına dağıtılır ve payların toplamı her zaman fatura kalanına eşit olur.
+- **01.01 devirleri:** Rapor yılının 1 Ocak tarihli ve stok satırı olmayan devir hareketleri için aynı fatura numarası önceki yıl veritabanında (2026 için 2025, bulunamazsa 2024) aranır. Fatura bulunursa devir tutarı o faturanın stok kalem gruplarına göre bölünür. Fatura numarası yoksa veya fatura bulunamazsa carinin aynı yıllardaki fatura stok karışımı kullanılır. Hiçbir fatura bulunamazsa devir `02` BİRA grubuna düşer. Ekran alt bilgisinde kaç devirin fatura, cari karışımı veya varsayılan ile çözüldüğü gösterilir.
 - Kullanıcı **Gecikme Eşiği** alanına `1-3650` arasında bir gün değeri girer. Eşik hem `X+ gecikmiş` KPI/filtresini hem de kova sınırlarını belirler. Eşik mevcut bir kovanın içine düşerse o kova eşikte bölünür, artan günler bir sonraki kovaya eklenir:
   - `30+` → `0-14`, `15-21`, `22-30`, `31-45`, `46-60`, `61+`
   - `20+` → `0-14`, `15-20`, `21-30`, `31-45`, `46-60`, `61+`
@@ -177,7 +179,7 @@ node scripts/check-aging.js 2026-11-11
 
 ## Ana Ekran ve Bayi Cari Hareketleri
 
-Giriş sonrası açılan **Ana Ekran** (`/`), Windows masaüstü kısayollarına benzer ikonlarla cari yaşlandırma, temsilci performansları, bayi ciro analizi, bayi cari hareketleri, stok, SMS, kullanıcılar, ayarlar ve işlem kayıtları ekranlarına hızlı erişim sağlar. Üst bölümde toplam açık borç, 30+ gecikmiş tutar, borçlu cari sayısı ve bugünkü SMS adedi özetlenir.
+Giriş sonrası açılan **Ana Ekran** (`/`), Windows masaüstü kısayollarına benzer ikonlarla cari yaşlandırma, stok gruplu yaşlandırma, temsilci performansları, bayi ciro analizi, bayi cari hareketleri, stok, SMS, kullanıcılar, ayarlar ve işlem kayıtları ekranlarına hızlı erişim sağlar. Üst bölümde toplam açık borç, 30+ gecikmiş tutar, borçlu cari sayısı ve bugünkü SMS adedi özetlenir.
 
 Uygulamada sol menü yoktur. Tüm ekranlara üst çubuktaki **Uygulamalar** başlat menüsünden veya ana ekrandaki masaüstü ikonlarından geçilir. Başlat menüsü `Alt+U` ile açılıp kapanır; dışarı tıklamak veya `Esc` kapatır. Üst çubukta ayrıca kullanıcı, ERP veritabanı ve şube bilgisi görünür.
 
@@ -486,7 +488,7 @@ npm test
 node scripts/check-aging.js
 ```
 
-`npm test`, yaşlandırma eşleştirme ve kova sınırlarını, Excel çıktısını, FIFO cari yaşlandırma motorunu (direkt FIFO, açık/kısmi fatura ayrımı, dinamik kova sınırları, grup paylaşımı, BERMER grup boşluklarının DINO2026'dan tamamlanması, yuvarlama ve Excel çıktısı), kullanıcı kapsamını, cari ekstresi hesaplamalarını, kredi kartı tahsilatı türünü, iskonto/işletme katkı payı fatura alt türlerini, tür bazlı özeti, fonlama/mevduat faizi hesabını, stok birim dönüşümü/ürün adından litre çıkarımı/manuel litre girişi/ambalaj filtresi/FIFO yaşı/Excel çıktısını, temsilci performansı ciro/tahsilat/bakiye/gecikme/cari bakiye dönüş hızı/Top 10/Excel hesaplarını, bayi ciro analizi aylık ciro/devir/iskonto/yatırım/işletme katkı payı/iade/tahsilat/Excel hesaplarını ve temsilci aylık ciro toplama/Excel hesaplarını kapsayan birim testlerini çalıştırır. `check-aging.js` gerçek ERP verisiyle kontrol toplamını doğrular; ERP erişimi gerektirir.
+`npm test`, yaşlandırma eşleştirme ve kova sınırlarını, Excel çıktısını, stok gruplu yaşlandırma motorunu (direkt FIFO, açık/kısmi fatura ayrımı, dinamik kova sınırları, grup paylaşımı, BERMER grup boşluklarının DINO'dan tamamlanması, 01.01 devirlerinin önceki yıl faturalarından gruplanması, yuvarlama ve Excel çıktısı), kullanıcı kapsamını, cari ekstresi hesaplamalarını, kredi kartı tahsilatı türünü, iskonto/işletme katkı payı fatura alt türlerini, tür bazlı özeti, fonlama/mevduat faizi hesabını, stok birim dönüşümü/ürün adından litre çıkarımı/manuel litre girişi/ambalaj filtresi/FIFO yaşı/Excel çıktısını, temsilci performansı ciro/tahsilat/bakiye/gecikme/cari bakiye dönüş hızı/Top 10/Excel hesaplarını, bayi ciro analizi aylık ciro/devir/iskonto/yatırım/işletme katkı payı/iade/tahsilat/Excel hesaplarını ve temsilci aylık ciro toplama/Excel hesaplarını kapsayan birim testlerini çalıştırır. `check-aging.js` gerçek ERP verisiyle kontrol toplamını doğrular; ERP erişimi gerektirir.
 
 ## Dizin Yapısı
 
@@ -507,8 +509,8 @@ scripts/
   backup.js              SQLite yedeği
 install-ubuntu.sh        Ubuntu/Docker otomatik kurulum betiği (kurulumdan sonra kendini siler)
 tests/aging.test.js      Yaşlandırma birim testleri
-tests/aging-fifo.test.js FIFO cari yaşlandırma ve dinamik kova testleri
-tests/aging-fifo-export.test.js  FIFO Excel çıktısı testleri
+tests/aging-fifo.test.js Stok gruplu yaşlandırma ve dinamik kova testleri
+tests/aging-fifo-export.test.js  Stok gruplu Excel çıktısı testleri
 tests/ledger.test.js     Cari ekstresi birim testleri
 tests/stock.test.js      Stok hesaplama ve Excel birim testleri
 tests/representatives.test.js  Temsilci performansı ve Excel birim testleri

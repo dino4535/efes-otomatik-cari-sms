@@ -60,7 +60,7 @@ router.get('/aging', requirePermission('aging.view'), async (req, res) => {
 router.get('/fifo-yaslandirma', requirePermission('aging.view'), async (req, res) => {
   return renderPage(res, 'aging-fifo', {
     layout: 'layout',
-    title: 'FIFO Cari Yaşlandırma',
+    title: 'Stok Gruplu Yaşlandırma',
     today: todayInIstanbul(),
     defaultThreshold: getSettingNumber('aging.overdue_days', 30),
   });

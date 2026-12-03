@@ -11,7 +11,9 @@ const {
   toPublicFifoReport,
   normalizeThreshold,
   resolveGroupFallbackDatabase,
+  previousYearDatabase,
   resolveStockGroupData,
+  resolveCarryOverGroups,
   UNGROUPED,
 } = require('../src/services/agingFifo');
 
@@ -129,10 +131,14 @@ test('BERMER grup boşsa DINO grubu, doluysa BERMER grubu kullanılır', () => {
       { STOK_KODU: 'C', GRUP_KODU: '', SUBE_KODU: 0 },
       { STOK_KODU: 'E', GRUP_KODU: '', SUBE_KODU: 0 },
       { STOK_KODU: 'E', GRUP_KODU: '03', SUBE_KODU: -1 },
+      { STOK_KODU: 'G', GRUP_KODU: '2', SUBE_KODU: 0 },
+      { STOK_KODU: '152768', GRUP_KODU: '', SUBE_KODU: 0 },
+      { STOK_KODU: '152775', GRUP_KODU: '', SUBE_KODU: 0 },
     ],
     groupRows: [
       { GRUP_KOD: '01', GRUP_ISIM: 'DEPOZITO', SUBE_KODU: 0 },
       { GRUP_KOD: '02', GRUP_ISIM: '', SUBE_KODU: 0 },
+      { GRUP_KOD: '2', GRUP_ISIM: '2', SUBE_KODU: 0 },
     ],
     fallbackStockRows: [
       { STOK_KODU: 'A', GRUP_KODU: '04', SUBE_KODU: -1 },
@@ -149,15 +155,54 @@ test('BERMER grup boşsa DINO grubu, doluysa BERMER grubu kullanılır', () => {
     ],
   });
 
-  assert.equal(stockGroupMap.get('A'), '01');
+  assert.equal(stockGroupMap.get('A'), 'EFES');
   assert.equal(stockGroupMap.get('B'), '02');
-  assert.equal(stockGroupMap.get('C'), '');
+  assert.equal(stockGroupMap.get('C'), '02');
   assert.equal(stockGroupMap.get('D'), '05');
   assert.equal(stockGroupMap.get('E'), '03');
   assert.equal(stockGroupMap.get('F'), '02');
-  assert.equal(groupNames.get('01'), 'DEPOZITO');
+  assert.equal(stockGroupMap.get('G'), '02');
+  assert.equal(stockGroupMap.get('152768'), 'EFES');
+  assert.equal(stockGroupMap.get('152775'), '02');
+  assert.equal(groupNames.get('01'), undefined);
+  assert.equal(groupNames.get('EFES'), 'EFES');
   assert.equal(groupNames.get('02'), 'EFES-BIRA');
   assert.equal(groupNames.get('05'), 'DISTILE');
+});
+
+test('önceki yıl veritabanı adı yıl ekinden türetilir', () => {
+  assert.equal(previousYearDatabase('BERMER2026'), 'BERMER2025');
+  assert.equal(previousYearDatabase('DINO2026'), 'DINO2025');
+  assert.equal(previousYearDatabase('BERMER2025'), 'BERMER2024');
+  assert.equal(previousYearDatabase('TESTDB'), '');
+  assert.equal(resolveGroupFallbackDatabase('BERMER2025'), 'DINO2025');
+});
+
+test('devir grupları önce fatura, sonra cari stok karışımı, yoksa varsayılan ile çözülür', () => {
+  const exactKey = invoiceKey('C1', 'F1');
+  const customerKey = invoiceKey('C2', '');
+  const fallbackKey = invoiceKey('C3', '');
+  const current = new Map([[invoiceKey('C4', 'F4'), [{ groupCode: '05', weight: 1 }]]]);
+
+  const resolved = resolveCarryOverGroups({
+    carryOverKeys: new Set([exactKey, customerKey, fallbackKey, invoiceKey('C4', 'F4')]),
+    currentInvoiceGroups: current,
+    priorInvoiceGroups: new Map([
+      [exactKey, [{ groupCode: '05', weight: 100 }, { groupCode: '02', weight: 50 }]],
+    ]),
+    priorCustomerGroups: new Map([
+      ['C2', [{ groupCode: '07', weight: 30 }]],
+    ]),
+  });
+
+  assert.deepEqual(resolved.invoiceGroups.get(exactKey), [
+    { groupCode: '05', weight: 100 },
+    { groupCode: '02', weight: 50 },
+  ]);
+  assert.deepEqual(resolved.invoiceGroups.get(customerKey), [{ groupCode: '07', weight: 30 }]);
+  assert.deepEqual(resolved.invoiceGroups.get(fallbackKey), [{ groupCode: '02', weight: 1 }]);
+  assert.deepEqual(resolved.invoiceGroups.get(invoiceKey('C4', 'F4')), [{ groupCode: '05', weight: 1 }]);
+  assert.deepEqual(resolved.stats, { exact: 1, customer: 1, fallback: 1 });
 });
 
 test('direkt FIFO aynı gün birebir eşleştirme yapmadan eski faturayı kapatır', () => {
@@ -214,6 +259,22 @@ test('stok grubu olmayan fatura grupsuz kovasına düşer', () => {
   assert.equal(result.rows[0].groupCode, UNGROUPED);
   assert.equal(result.rows[0].groupName, 'Grupsuz');
   assert.equal(result.rows[0].remainingCents, 25000);
+});
+
+test('varsayılan grup verilirse stok satırı olmayan fatura o gruba düşer', () => {
+  const result = buildFifoCustomer({
+    customer: customer(),
+    movements: [
+      movement({ id: 1, date: '2026-11-01', borc: 250, belge: 'F1' }),
+    ],
+    asOf: AS_OF,
+    groupNames: new Map([['02', 'BİRA GRUBU']]),
+    defaultGroupCode: '02',
+  });
+
+  assert.ok(result);
+  assert.equal(result.rows[0].groupCode, '02');
+  assert.equal(result.rows[0].groupName, 'BİRA GRUBU');
 });
 
 test('gelecek tarihli fatura rapora dahil edilmez', () => {

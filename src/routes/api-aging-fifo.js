@@ -73,7 +73,7 @@ router.get('/export.xlsx', requirePermission('aging.export'), async (req, res) =
   const data = await getAgingFifo(queryOptions(req));
   const workbook = buildAgingFifoWorkbook(data);
   const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
-  const fileName = `efes-fifo-yaslandirma-${data.asOf}-${data.threshold}g.xlsx`;
+  const fileName = `efes-stok-gruplu-yaslandirma-${data.asOf}-${data.threshold}g.xlsx`;
   audit(req, 'aging.fifo.export', 'aging', data.asOf, {
     asOf: data.asOf,
     database: data.database,
@@ -130,7 +130,7 @@ router.get('/export.csv', requirePermission('aging.export'), async (req, res) =>
   }
 
   const csv = `\uFEFF${lines.join('\r\n')}\r\n`;
-  const fileName = `efes-fifo-yaslandirma-${data.asOf}-${data.threshold}g.csv`;
+  const fileName = `efes-stok-gruplu-yaslandirma-${data.asOf}-${data.threshold}g.csv`;
   audit(req, 'aging.fifo.export', 'aging', data.asOf, {
     asOf: data.asOf,
     database: data.database,

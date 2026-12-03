@@ -118,7 +118,7 @@ test('FIFO Excel çıktısı grup, cari ve fatura sayfalarını oluşturur', asy
 
   const groupSheet = workbook.getWorksheet('Grup Özeti');
   assert.ok(groupSheet);
-  assert.equal(groupSheet.getCell('A1').value, 'FIFO Cari Yaşlandırma · Stok Grubu Özeti');
+  assert.equal(groupSheet.getCell('A1').value, 'Stok Gruplu Yaşlandırma · Stok Grubu Özeti');
   assert.match(groupSheet.getCell('A2').value, /Veritabanı: TESTDB/);
   assert.match(groupSheet.getCell('A3').value, /30\+ Gecikmiş: 500,00 TL/);
   assert.equal(groupSheet.getCell('A5').value, 'Grup Kodu');

@@ -169,7 +169,7 @@ function buildGroupSheet(workbook, data, meta) {
   addTitle(
     worksheet,
     lastColumn,
-    'FIFO Cari Yaşlandırma · Stok Grubu Özeti',
+    'Stok Gruplu Yaşlandırma · Stok Grubu Özeti',
     meta,
     `Toplam Açık Borç: ${formatMoney(data.summary.totalDebt)} TL   |   `
       + `Tamamen Açık: ${formatMoney(data.summary.openTotal)} TL   |   `
@@ -261,7 +261,7 @@ function buildCustomerSheet(workbook, data, meta) {
   addTitle(
     worksheet,
     lastColumn,
-    'FIFO Cari Yaşlandırma · Cari Özeti',
+    'Stok Gruplu Yaşlandırma · Cari Özeti',
     meta,
     `Borçlu Cari: ${Number(data.summary.debtorCount || 0)}   |   `
       + `${data.threshold}+ Borçlu Cari: ${Number(data.summary.overdueCustomerCount || 0)}   |   `
@@ -366,7 +366,7 @@ function buildInvoiceSheet(workbook, data, meta) {
   addTitle(
     worksheet,
     lastColumn,
-    'FIFO Cari Yaşlandırma · Fatura Detayı',
+    'Stok Gruplu Yaşlandırma · Fatura Detayı',
     meta,
     `Fatura: ${Number(data.summary.invoiceCount || 0)}   |   `
       + `Açık: ${formatMoney(data.summary.openTotal)} TL   |   `
@@ -449,6 +449,9 @@ function buildAgingFifoWorkbook(data) {
     `Veritabanı: ${data.database || ''}`,
     `Şube: ${data.branch}`,
     data.groupFallbackDatabase ? `Grup Tamamlama: ${data.groupFallbackDatabase}` : '',
+    data.carryOver?.databases?.length
+      ? `01.01 Devir: ${data.carryOver.exact} fatura / ${data.carryOver.customer} cari / ${data.carryOver.fallback} varsayılan`
+      : '',
     `Gecikme Eşiği: ${data.threshold}+ gün`,
     `Yöntem: Direkt FIFO (aynı gün birebir eşleştirme yok)`,
   ].filter(Boolean).join('   |   ');

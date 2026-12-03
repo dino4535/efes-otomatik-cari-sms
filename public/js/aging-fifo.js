@@ -239,8 +239,16 @@
     const groupSource = data.groupFallbackDatabase
       ? ` · Eksik gruplar: ${data.groupFallbackDatabase}`
       : '';
+    const carryOverYears = (data.carryOver?.databases || [])
+      .map((database) => String(database).match(/(\d{4})$/)?.[1])
+      .filter(Boolean)
+      .join('/');
+    const carryOverSource = data.carryOver?.keys
+      ? ` · 01.01 devir${carryOverYears ? ` (${carryOverYears})` : ''}: `
+        + `${data.carryOver.exact} fatura, ${data.carryOver.customer} cari, ${data.carryOver.fallback} varsayılan`
+      : '';
     els.meta.textContent =
-      `Veritabanı: ${data.database} · Şube: ${data.branch}${groupSource} · Rapor tarihi: ${App.formatDate(data.asOf)} · `
+      `Veritabanı: ${data.database} · Şube: ${data.branch}${groupSource}${carryOverSource} · Rapor tarihi: ${App.formatDate(data.asOf)} · `
       + `Eşik: ${data.threshold}+ gün · Kovalar: ${bucketLabels} · `
       + `${App.number(data.movementCount)} hareket / ${App.number(data.customerCount)} cari · `
       + `Son hesaplama: ${App.formatDateTime(data.generatedAt)}`;
@@ -483,7 +491,7 @@
         state.filters.group = '';
       }
       renderAll();
-      if (force) App.toast('FIFO yaşlandırma verileri yenilendi.', 'success');
+      if (force) App.toast('Stok gruplu yaşlandırma verileri yenilendi.', 'success');
     } catch (error) {
       els.meta.textContent = `Veriler yüklenemedi: ${error.message}`;
       els.invoiceBody.innerHTML = emptyState(11, error.message);

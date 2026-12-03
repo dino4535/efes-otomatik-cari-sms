@@ -427,6 +427,61 @@ async function getInvoiceGroupLines({ branch, asOf, database }) {
   }));
 }
 
+/**
+ * Seçili carilerin önceki yıl veritabanındaki tüm borçlu fatura stok
+ * kalemlerini stok bazında toplar. 01.01 devir bakiyelerinin stok grubu
+ * dağılımını bulmak için kullanılır.
+ */
+async function getInvoiceGroupLinesForCustomers({ database, branch, cariKods }) {
+  const codes = [...new Set((cariKods || [])
+    .map((code) => String(code || '').trim())
+    .filter(Boolean))];
+  if (!codes.length) return [];
+
+  const pool = await getPool({ database });
+  const chunks = [];
+  for (let index = 0; index < codes.length; index += 500) {
+    chunks.push(codes.slice(index, index + 500));
+  }
+
+  const results = await Promise.all(chunks.map(async (chunk) => {
+    const request = pool.request();
+    request.input('branch', sql.SmallInt, branch);
+    const placeholders = chunk.map((code, index) => {
+      request.input(`cari${index}`, sql.VarChar(64), code);
+      return `@cari${index}`;
+    });
+    const result = await request.query(`
+      SELECT
+        CONVERT(varbinary(100), s.STHAR_CARIKOD) AS CARI_KOD_BYTES,
+        s.FISNO AS BELGE_NO,
+        s.STOK_KODU,
+        SUM(
+          ISNULL(s.STHAR_GCMIK, 0)
+          * COALESCE(NULLIF(s.STHAR_NF, 0), s.STHAR_BF, 0)
+        ) AS TUTAR
+      FROM TBLSTHAR s WITH (NOLOCK)
+      WHERE s.SUBE_KODU = @branch
+        AND s.STHAR_CARIKOD IN (${placeholders.join(', ')})
+        AND EXISTS (
+          SELECT 1
+          FROM TBLCAHAR h WITH (NOLOCK)
+          WHERE h.CARI_KOD = s.STHAR_CARIKOD
+            AND h.BELGE_NO = s.FISNO
+            AND h.HAREKET_TURU IN ('B', 'C')
+            AND h.BORC > 0
+        )
+      GROUP BY s.STHAR_CARIKOD, s.FISNO, s.STOK_KODU
+    `);
+    return result.recordset.map(({ CARI_KOD_BYTES, ...row }) => ({
+      ...row,
+      CARI_KOD: decodeErpText(CARI_KOD_BYTES),
+    }));
+  }));
+
+  return results.flat();
+}
+
 async function getStockMaster({ branch, database, allBranches = false }) {
   const pool = await getPool({ database });
   const request = pool.request();
@@ -841,6 +896,7 @@ module.exports = {
   getInvoiceLineKinds,
   getInvoiceLines,
   getInvoiceGroupLines,
+  getInvoiceGroupLinesForCustomers,
   getStockMaster,
   getStockGroups,
   getCustomerMovementsUntil,

@@ -5,6 +5,7 @@ const {
   getAgingMovements,
   getCustomers,
   getInvoiceGroupLines,
+  getInvoiceGroupLinesForCustomers,
   getStockMaster,
   getStockGroups,
 } = require('../db/erp');
@@ -20,9 +21,13 @@ const CACHE_TTL_MS = 60 * 1000;
 const MAX_CACHE_ENTRIES = 20;
 const MAX_THRESHOLD = 3650;
 const DEFAULT_THRESHOLD = 30;
+const CARRY_OVER_LOOKBACK_YEARS = 2;
 const UNGROUPED = '(Grupsuz)';
-const DINO_DATABASE = 'DINO2026';
-const BERMER_DATABASE = 'BERMER2026';
+const DEFAULT_GROUP_LESS_GROUP = '02';
+const GROUP_LESS_STOCK_GROUPS = new Map([
+  ['152768', 'EFES'],
+  ['152775', DEFAULT_GROUP_LESS_GROUP],
+]);
 
 const BASE_BUCKETS = [
   { min: 0, max: 14 },
@@ -221,9 +226,62 @@ function mergeGroupNameMaps(primary, fallback) {
 }
 
 function resolveGroupFallbackDatabase(database) {
-  return String(database || '').trim().toUpperCase() === BERMER_DATABASE
-    ? DINO_DATABASE
-    : '';
+  const name = String(database || '').trim().toUpperCase();
+  if (!name.startsWith('BERMER')) return '';
+  return name.replace(/^BERMER/, 'DINO');
+}
+
+function previousYearDatabase(database) {
+  const name = String(database || '').trim();
+  if (!/\d{4}$/.test(name)) return '';
+  return name.replace(/(\d{4})$/, (match) => String(Number(match) - 1));
+}
+
+function buildGroupAliasMap(groupNames) {
+  // ERP'de bira grubu bazen "2", bazen "02" olarak girilmiş.
+  const aliases = new Map([['2', '02']]);
+  for (const [code, name] of groupNames) {
+    const upper = String(name || '').toLocaleUpperCase('tr');
+    if (upper.includes('DEPOZİTO') || upper.includes('DEPOZITO')) {
+      aliases.set(code, 'EFES');
+    }
+  }
+  return aliases;
+}
+
+function applyGroupAliases(stockGroupMap, groupNames) {
+  const aliases = buildGroupAliasMap(groupNames);
+  const aliasTargets = new Set(aliases.values());
+  const nameByCode = new Map(groupNames);
+
+  const normalizedStockGroupMap = new Map();
+  for (const [stockCode, groupCode] of stockGroupMap) {
+    normalizedStockGroupMap.set(stockCode, aliases.get(groupCode) || groupCode);
+  }
+
+  const normalizedGroupNames = new Map();
+  for (const [code, name] of groupNames) {
+    const target = aliases.get(code) || code;
+    if (target === 'EFES' && aliasTargets.has('EFES')) {
+      normalizedGroupNames.set('EFES', 'EFES');
+    } else {
+      normalizedGroupNames.set(target, nameByCode.get(target) || name || target);
+    }
+  }
+
+  return { stockGroupMap: normalizedStockGroupMap, groupNames: normalizedGroupNames };
+}
+
+function inferGroupLessStockGroups(stockGroupMap) {
+  const inferred = new Map(stockGroupMap);
+  for (const [stockCode, groupCode] of stockGroupMap) {
+    if (groupCode) continue;
+    inferred.set(
+      stockCode,
+      GROUP_LESS_STOCK_GROUPS.get(stockCode) || DEFAULT_GROUP_LESS_GROUP,
+    );
+  }
+  return inferred;
 }
 
 function resolveStockGroupData({
@@ -233,15 +291,98 @@ function resolveStockGroupData({
   fallbackGroupRows = [],
   branch = 0,
 }) {
-  const stockGroupMap = mergeStockGroupMaps(
+  const mergedStockGroupMap = mergeStockGroupMaps(
     buildStockGroupMap(stockRows, branch),
     buildStockGroupMap(fallbackStockRows, branch, { preferGlobal: true }),
   );
-  const groupNames = mergeGroupNameMaps(
+  const mergedGroupNames = mergeGroupNameMaps(
     buildGroupNameMap(groupRows, branch),
     buildGroupNameMap(fallbackGroupRows, branch, { preferGlobal: true }),
   );
-  return { stockGroupMap, groupNames };
+  const { stockGroupMap, groupNames } = applyGroupAliases(mergedStockGroupMap, mergedGroupNames);
+  return { stockGroupMap: inferGroupLessStockGroups(stockGroupMap), groupNames };
+}
+
+function buildCustomerGroupMap(lineRows, stockGroupMap) {
+  const byCustomer = new Map();
+  for (const row of lineRows) {
+    const cariKod = String(row.CARI_KOD || '').trim();
+    if (!cariKod) continue;
+    const stockCode = String(row.STOK_KODU || '').trim();
+    const groupCode = stockGroupMap.get(stockCode)
+      || GROUP_LESS_STOCK_GROUPS.get(stockCode)
+      || DEFAULT_GROUP_LESS_GROUP;
+    let groups = byCustomer.get(cariKod);
+    if (!groups) {
+      groups = new Map();
+      byCustomer.set(cariKod, groups);
+    }
+    groups.set(groupCode, (groups.get(groupCode) || 0) + (Number(row.TUTAR) || 0));
+  }
+
+  const result = new Map();
+  for (const [cariKod, groups] of byCustomer) {
+    result.set(cariKod, [...groups.entries()].map(([groupCode, weight]) => ({
+      groupCode,
+      weight,
+    })));
+  }
+  return result;
+}
+
+function resolveCarryOverGroups({
+  carryOverKeys = new Set(),
+  currentInvoiceGroups = new Map(),
+  priorInvoiceGroups = new Map(),
+  priorCustomerGroups = new Map(),
+  layers = null,
+  defaultGroupCode = DEFAULT_GROUP_LESS_GROUP,
+}) {
+  const invoiceGroups = new Map(currentInvoiceGroups);
+  const sources = new Map();
+  const stats = { exact: 0, customer: 0, fallback: 0 };
+  const remaining = new Set();
+
+  for (const key of carryOverKeys) {
+    if (!invoiceGroups.has(key)) remaining.add(key);
+  }
+
+  const layerList = Array.isArray(layers) && layers.length
+    ? layers
+    : [{ invoiceGroups: priorInvoiceGroups, customerGroups: priorCustomerGroups }];
+
+  for (const layer of layerList) {
+    for (const key of [...remaining]) {
+      const groups = layer.invoiceGroups?.get(key);
+      if (groups && groups.length) {
+        invoiceGroups.set(key, groups);
+        sources.set(key, 'exact');
+        stats.exact += 1;
+        remaining.delete(key);
+      }
+    }
+
+    for (const key of [...remaining]) {
+      const cariKod = String(key).split('\u0000')[0];
+      const groups = layer.customerGroups?.get(cariKod);
+      if (groups && groups.length) {
+        invoiceGroups.set(key, groups);
+        sources.set(key, 'customer');
+        stats.customer += 1;
+        remaining.delete(key);
+      }
+    }
+
+    if (!remaining.size) break;
+  }
+
+  for (const key of remaining) {
+    invoiceGroups.set(key, [{ groupCode: defaultGroupCode, weight: 1 }]);
+    sources.set(key, 'fallback');
+    stats.fallback += 1;
+  }
+
+  return { invoiceGroups, sources, stats };
 }
 
 function buildInvoiceGroupMap(lineRows, stockGroupMap) {
@@ -252,7 +393,9 @@ function buildInvoiceGroupMap(lineRows, stockGroupMap) {
     if (!cariKod || !belgeNo) continue;
 
     const stockCode = String(row.STOK_KODU || '').trim();
-    const groupCode = stockGroupMap.get(stockCode) || '';
+    const groupCode = stockGroupMap.get(stockCode)
+      || GROUP_LESS_STOCK_GROUPS.get(stockCode)
+      || DEFAULT_GROUP_LESS_GROUP;
     const key = invoiceKey(cariKod, belgeNo);
     let groups = byInvoice.get(key);
     if (!groups) {
@@ -282,6 +425,7 @@ function buildFifoCustomer({
   asOf,
   invoiceGroups = new Map(),
   groupNames = new Map(),
+  defaultGroupCode = UNGROUPED,
 }) {
   const computed = computeCustomer({
     customer,
@@ -297,7 +441,10 @@ function buildFifoCustomer({
     if (item.remainingCents <= 0 || item.date > asOf) continue;
     const days = Math.max(0, dayDiff(asOf, item.date));
     const status = item.paidCents > 0 ? 'partial' : 'open';
-    const groups = invoiceGroups.get(invoiceKey(computed.cariKod, item.belgeNo)) || [];
+    const storedGroups = invoiceGroups.get(invoiceKey(computed.cariKod, item.belgeNo));
+    const groups = storedGroups && storedGroups.length
+      ? storedGroups
+      : [{ groupCode: defaultGroupCode, weight: 1 }];
     const shares = splitRemaining(item.remainingCents, groups);
 
     for (const share of shares) {
@@ -389,6 +536,10 @@ function aggregateFifo({
   database = '',
   branch = 0,
   groupFallbackDatabase = '',
+  carryOverDatabase = '',
+  carryOverDatabases = [],
+  carryOverStats = null,
+  carryOverKeys = 0,
   customerType = 'A',
   movementCount = 0,
   filters = {},
@@ -585,6 +736,10 @@ function aggregateFifo({
     database,
     branch,
     groupFallbackDatabase,
+    carryOverDatabase,
+    carryOverDatabases,
+    carryOverStats: carryOverStats || { exact: 0, customer: 0, fallback: 0 },
+    carryOverKeys,
     customerType,
     threshold: normalizeThreshold(threshold),
     movementCount,
@@ -675,6 +830,14 @@ function toPublicFifoReport(data) {
     database: data.database,
     branch: data.branch,
     groupFallbackDatabase: data.groupFallbackDatabase || '',
+    carryOver: {
+      database: data.carryOverDatabase || '',
+      databases: Array.isArray(data.carryOverDatabases) ? data.carryOverDatabases : [],
+      keys: Number(data.carryOverKeys || 0),
+      exact: Number(data.carryOverStats?.exact || 0),
+      customer: Number(data.carryOverStats?.customer || 0),
+      fallback: Number(data.carryOverStats?.fallback || 0),
+    },
     customerType: data.customerType,
     threshold: data.threshold,
     movementCount: data.movementCount,
@@ -752,7 +915,131 @@ async function getBaseAgingFifo(options = {}) {
     fallbackGroupRows,
     branch,
   });
-  const invoiceGroups = buildInvoiceGroupMap(lineRows, stockGroupMap);
+  const currentLineKeys = new Set(lineRows.map((row) => invoiceKey(row.CARI_KOD, row.BELGE_NO)));
+  const currentInvoiceGroups = buildInvoiceGroupMap(lineRows, stockGroupMap);
+  const currentGroupAliases = buildGroupAliasMap(buildGroupNameMap(groupRows, branch));
+
+  // 01.01 devir satırları önceki yıl veritabanındaki fatura/stok
+  // kalemlerinden gruplanır. Fatura numarası yoksa carinin önceki yıl
+  // fatura stok dağılımı kullanılır.
+  const databaseYear = String(database).match(/(\d{4})$/)?.[1] || '';
+  const carryOverKeys = new Set();
+  if (databaseYear) {
+    const jan1 = `${databaseYear}-01-01`;
+    for (const movement of movements) {
+      if (movement.TARIH_GUN !== jan1) continue;
+      const cariKod = String(movement.CARI_KOD || '').trim();
+      if (!cariKod) continue;
+      const key = invoiceKey(cariKod, movement.BELGE_NO);
+      if (currentLineKeys.has(key)) continue;
+      carryOverKeys.add(key);
+    }
+  }
+
+  let invoiceGroups = currentInvoiceGroups;
+  let carryOverSources = new Map();
+  let carryOverDatabase = '';
+  let carryOverDatabases = [];
+  let carryOverStats = { exact: 0, customer: 0, fallback: 0 };
+
+  if (carryOverKeys.size) {
+    carryOverDatabase = previousYearDatabase(database);
+    const layers = [];
+    const remainingKeys = new Set(carryOverKeys);
+    const startYear = Number(databaseYear);
+    const minYear = Math.max(2017, startYear - CARRY_OVER_LOOKBACK_YEARS);
+    let yearDatabase = carryOverDatabase;
+
+    while (yearDatabase && remainingKeys.size) {
+      const year = Number(String(yearDatabase).match(/(\d{4})$/)?.[1] || 0);
+      if (!year || year < minYear) break;
+
+      const unresolvedCariKods = [...new Set([...remainingKeys]
+        .map((key) => String(key).split('\u0000')[0])
+        .filter(Boolean))];
+      if (!unresolvedCariKods.length) break;
+
+      try {
+        const fallbackDatabase = resolveGroupFallbackDatabase(yearDatabase);
+        const [
+          priorStockRows,
+          priorGroupRows,
+          priorFallbackStockRows,
+          priorFallbackGroupRows,
+          priorLineRows,
+        ] = await Promise.all([
+          getStockMaster({ branch, database: yearDatabase }),
+          getStockGroups({ branch, database: yearDatabase }),
+          fallbackDatabase
+            ? getStockMaster({ database: fallbackDatabase, allBranches: true })
+            : Promise.resolve([]),
+          fallbackDatabase
+            ? getStockGroups({ database: fallbackDatabase, allBranches: true })
+            : Promise.resolve([]),
+          getInvoiceGroupLinesForCustomers({
+            database: yearDatabase,
+            branch,
+            cariKods: unresolvedCariKods,
+          }),
+        ]);
+
+        if (priorLineRows.length) {
+          const prior = resolveStockGroupData({
+            stockRows: priorStockRows,
+            groupRows: priorGroupRows,
+            fallbackStockRows: priorFallbackStockRows,
+            fallbackGroupRows: priorFallbackGroupRows,
+            branch,
+          });
+          const layer = {
+            year,
+            database: yearDatabase,
+            invoiceGroups: buildInvoiceGroupMap(priorLineRows, prior.stockGroupMap),
+            customerGroups: buildCustomerGroupMap(priorLineRows, prior.stockGroupMap),
+          };
+          layers.push(layer);
+          carryOverDatabases.push(yearDatabase);
+
+          for (const key of [...remainingKeys]) {
+            if (layer.invoiceGroups.has(key)) remainingKeys.delete(key);
+          }
+          for (const key of [...remainingKeys]) {
+            const cariKod = String(key).split('\u0000')[0];
+            if (layer.customerGroups.has(cariKod)) remainingKeys.delete(key);
+          }
+        }
+      } catch (error) {
+        console.error(`[aging-fifo] ${yearDatabase} devir grubu okunamadı: ${error.message}`);
+        break;
+      }
+
+      yearDatabase = previousYearDatabase(yearDatabase);
+    }
+
+    const resolved = resolveCarryOverGroups({
+      carryOverKeys,
+      currentInvoiceGroups,
+      layers,
+    });
+    invoiceGroups = resolved.invoiceGroups;
+    carryOverSources = resolved.sources;
+    carryOverStats = resolved.stats;
+  }
+
+  const knownGroups = new Set(groupNames.keys());
+  const normalizeInvoiceGroupCode = (code) => {
+    if (!code || code === UNGROUPED) return code;
+    const aliased = currentGroupAliases.get(code);
+    if (aliased) return aliased;
+    if (knownGroups.has(code)) return code;
+    return knownGroups.has('04') ? '04' : DEFAULT_GROUP_LESS_GROUP;
+  };
+  for (const [key, groups] of invoiceGroups) {
+    invoiceGroups.set(key, groups.map((group) => ({
+      ...group,
+      groupCode: normalizeInvoiceGroupCode(group.groupCode),
+    })));
+  }
 
   const movementsByCustomer = new Map();
   for (const movement of movements) {
@@ -772,8 +1059,24 @@ async function getBaseAgingFifo(options = {}) {
       asOf,
       invoiceGroups,
       groupNames,
+      defaultGroupCode: DEFAULT_GROUP_LESS_GROUP,
     });
     if (computed) computedCustomers.push(computed);
+  }
+
+  const openCarryOverKeys = new Set();
+  for (const customer of computedCustomers) {
+    for (const row of customer.rows) {
+      const key = invoiceKey(row.cariKod, row.belgeNo);
+      if (carryOverSources.has(key)) openCarryOverKeys.add(key);
+    }
+  }
+  const openCarryOverStats = { exact: 0, customer: 0, fallback: 0 };
+  for (const key of openCarryOverKeys) {
+    const source = carryOverSources.get(key);
+    if (source === 'exact') openCarryOverStats.exact += 1;
+    else if (source === 'customer') openCarryOverStats.customer += 1;
+    else openCarryOverStats.fallback += 1;
   }
 
   const data = {
@@ -782,6 +1085,10 @@ async function getBaseAgingFifo(options = {}) {
     branch,
     customerType,
     groupFallbackDatabase,
+    carryOverDatabase,
+    carryOverDatabases,
+    carryOverStats: openCarryOverStats,
+    carryOverKeys: openCarryOverKeys.size,
     movementCount: movements.length,
     customers: computedCustomers,
   };
@@ -841,6 +1148,10 @@ async function getAgingFifo(options = {}) {
     database: base.database,
     branch: base.branch,
     groupFallbackDatabase: base.groupFallbackDatabase,
+    carryOverDatabase: base.carryOverDatabase,
+    carryOverDatabases: base.carryOverDatabases,
+    carryOverStats: base.carryOverStats,
+    carryOverKeys: base.carryOverKeys,
     customerType: base.customerType,
     movementCount: base.movementCount,
     filters,
@@ -867,8 +1178,11 @@ module.exports = {
   toPublicFifoReport,
   normalizeThreshold,
   resolveGroupFallbackDatabase,
+  previousYearDatabase,
   resolveStockGroupData,
+  resolveCarryOverGroups,
   buildStockGroupMap,
   buildInvoiceGroupMap,
+  buildCustomerGroupMap,
   UNGROUPED,
 };
