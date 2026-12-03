@@ -19,6 +19,7 @@
     meta: document.getElementById('fifoMeta'),
     bucketRow: document.getElementById('fifoBucketRow'),
     invoiceBody: document.getElementById('fifoInvoiceBody'),
+    invoiceFoot: document.getElementById('fifoInvoiceFoot'),
     invoiceCount: document.getElementById('fifoInvoiceCount'),
     invoiceSummary: document.getElementById('fifoInvoiceSummary'),
     pageInfo: document.getElementById('fifoPageInfo'),
@@ -26,14 +27,17 @@
     next: document.getElementById('fifoNext'),
     groupHead: document.getElementById('fifoGroupHead'),
     groupBody: document.getElementById('fifoGroupBody'),
+    groupFoot: document.getElementById('fifoGroupFoot'),
     groupCount: document.getElementById('fifoGroupCount'),
     groupSummary: document.getElementById('fifoGroupSummary'),
     customerHead: document.getElementById('fifoCustomerHead'),
     customerBody: document.getElementById('fifoCustomerBody'),
+    customerFoot: document.getElementById('fifoCustomerFoot'),
     customerCount: document.getElementById('fifoCustomerCount'),
     customerSummary: document.getElementById('fifoCustomerSummary'),
     tahsildarHead: document.getElementById('fifoTahsildarHead'),
     tahsildarBody: document.getElementById('fifoTahsildarBody'),
+    tahsildarFoot: document.getElementById('fifoTahsildarFoot'),
     tahsildarCount: document.getElementById('fifoTahsildarCount'),
     tahsildarSummary: document.getElementById('fifoTahsildarSummary'),
     overdueLabel: document.getElementById('fifoOverdueLabel'),
@@ -116,8 +120,8 @@
     return Object.fromEntries((state.data?.bucketsMeta || []).map((bucket) => [bucket.key, 0]));
   }
 
-  function filteredGroups() {
-    const rows = filteredInvoices();
+  function filteredGroups(invoiceRows = filteredInvoices()) {
+    const rows = invoiceRows;
     const map = new Map();
     for (const invoice of rows) {
       let group = map.get(invoice.groupCode);
@@ -153,8 +157,8 @@
       .sort((a, b) => b.totalDebt - a.totalDebt || a.groupCode.localeCompare(b.groupCode, 'tr'));
   }
 
-  function filteredCustomers() {
-    const rows = filteredInvoices();
+  function filteredCustomers(invoiceRows = filteredInvoices()) {
+    const rows = invoiceRows;
     const map = new Map();
     for (const invoice of rows) {
       let customer = map.get(invoice.cariKod);
@@ -249,8 +253,8 @@
     };
   }
 
-  function filteredTahsildar() {
-    const rows = filteredInvoices();
+  function filteredTahsildar(invoiceRows = filteredInvoices()) {
+    const rows = invoiceRows;
     const map = new Map();
     for (const invoice of rows) {
       const tahsildarKod = String(invoice.tahsildarKod || '').trim() || '(Atanmamış)';
@@ -406,6 +410,15 @@
     const totalRemaining = rows.reduce((sum, row) => sum + Number(row.remaining || 0), 0);
     const totalOverdue = rows.reduce((sum, row) => sum + (row.overdue ? Number(row.remaining || 0) : 0), 0);
     const uniqueInvoices = new Set(rows.map(invoiceKey)).size;
+    const invoiceAmounts = new Map();
+    const paidAmounts = new Map();
+    for (const row of rows) {
+      const key = invoiceKey(row);
+      if (!invoiceAmounts.has(key)) invoiceAmounts.set(key, Number(row.invoiceAmount || 0));
+      if (!paidAmounts.has(key)) paidAmounts.set(key, Number(row.paid || 0));
+    }
+    const totalInvoiceAmount = [...invoiceAmounts.values()].reduce((sum, value) => sum + value, 0);
+    const totalPaid = [...paidAmounts.values()].reduce((sum, value) => sum + value, 0);
     const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
     state.page = Math.min(Math.max(1, state.page), pageCount);
     const start = (state.page - 1) * PAGE_SIZE;
@@ -421,8 +434,23 @@
 
     if (!rows.length) {
       els.invoiceBody.innerHTML = emptyState(11, 'Filtrelere uyan fatura bulunamadı.');
+      els.invoiceFoot.innerHTML = '';
       return;
     }
+
+    els.invoiceFoot.innerHTML = `
+      <td>TOPLAM</td>
+      <td>${App.number(uniqueInvoices)} fatura</td>
+      <td></td>
+      <td></td>
+      <td></td>
+      <td class="num money">${App.money(totalInvoiceAmount)}</td>
+      <td class="num money">${App.money(totalPaid)}</td>
+      <td class="num money">${App.money(totalRemaining)}</td>
+      <td></td>
+      <td></td>
+      <td class="num money money-danger">${App.money(totalOverdue)}</td>
+    `;
 
     els.invoiceBody.innerHTML = pageRows.map((invoice) => {
       const shareNote = invoice.invoiceGroupCount > 1
@@ -469,19 +497,31 @@
       ...buckets.map((bucket) => `<th class="num">${App.escapeHtml(bucket.label)}</th>`),
     ].join('');
 
-    const rows = filteredGroups();
-    const totalDebt = rows.reduce((sum, row) => sum + row.totalDebt, 0);
-    const totalOverdue = rows.reduce((sum, row) => sum + row.overdue, 0);
+    const invoiceRows = filteredInvoices();
+    const rows = filteredGroups(invoiceRows);
+    const summary = summarizeInvoices(invoiceRows);
     els.groupCount.textContent = `${App.number(rows.length)} stok grubu`;
     els.groupSummary.textContent = rows.length
-      ? ` · ${App.money(totalDebt, true)} kalan · ${App.money(totalOverdue, true)} eşik üstü`
+      ? ` · ${App.money(summary.totalDebt, true)} kalan · ${App.money(summary.overdue, true)} eşik üstü`
       : '';
 
     const colspan = 7 + buckets.length;
     if (!rows.length) {
       els.groupBody.innerHTML = emptyState(colspan, 'Filtrelere uyan stok grubu bulunamadı.');
+      els.groupFoot.innerHTML = '';
       return;
     }
+
+    els.groupFoot.innerHTML = `
+      <td>TOPLAM</td>
+      <td class="num money">${App.money(summary.openTotal)}</td>
+      <td class="num money">${App.money(summary.partialTotal)}</td>
+      <td class="num money">${App.money(summary.totalDebt)}</td>
+      <td class="num money ${summary.overdue > 0 ? 'money-danger' : 'money-muted'}">${summary.overdue > 0 ? App.money(summary.overdue) : '—'}</td>
+      <td class="num">${App.number(summary.invoiceCount)}</td>
+      <td class="num">${App.number(summary.debtorCount)}</td>
+      ${buckets.map((bucket) => `<td class="num money ${bucket.overdue && summary.buckets[bucket.key] > 0 ? 'money-danger' : ''}">${App.money(summary.buckets[bucket.key])}</td>`).join('')}
+    `;
 
     els.groupBody.innerHTML = rows.map((group) => `
       <tr class="clickable-row" data-fifo-group="${App.escapeHtml(group.groupCode)}">
@@ -517,19 +557,34 @@
       ...buckets.map((bucket) => `<th class="num">${App.escapeHtml(bucket.label)}</th>`),
     ].join('');
 
-    const rows = filteredCustomers();
-    const totalDebt = rows.reduce((sum, row) => sum + row.totalDebt, 0);
-    const totalOverdue = rows.reduce((sum, row) => sum + row.overdue, 0);
+    const invoiceRows = filteredInvoices();
+    const rows = filteredCustomers(invoiceRows);
+    const summary = summarizeInvoices(invoiceRows);
+    const groupCount = new Set(invoiceRows.map((row) => row.groupCode)).size;
     els.customerCount.textContent = `${App.number(rows.length)} cari`;
     els.customerSummary.textContent = rows.length
-      ? ` · ${App.money(totalDebt, true)} kalan · ${App.money(totalOverdue, true)} eşik üstü`
+      ? ` · ${App.money(summary.totalDebt, true)} kalan · ${App.money(summary.overdue, true)} eşik üstü`
       : '';
 
     const colspan = 9 + buckets.length;
     if (!rows.length) {
       els.customerBody.innerHTML = emptyState(colspan, 'Filtrelere uyan cari bulunamadı.');
+      els.customerFoot.innerHTML = '';
       return;
     }
+
+    els.customerFoot.innerHTML = `
+      <td>TOPLAM</td>
+      <td>${App.number(summary.debtorCount)} cari</td>
+      <td class="num money">${App.money(summary.openTotal)}</td>
+      <td class="num money">${App.money(summary.partialTotal)}</td>
+      <td class="num money">${App.money(summary.totalDebt)}</td>
+      <td class="num money ${summary.overdue > 0 ? 'money-danger' : 'money-muted'}">${summary.overdue > 0 ? App.money(summary.overdue) : '—'}</td>
+      <td>—</td>
+      <td class="num">${App.number(summary.invoiceCount)}</td>
+      <td class="num">${App.number(groupCount)}</td>
+      ${buckets.map((bucket) => `<td class="num money ${bucket.overdue && summary.buckets[bucket.key] > 0 ? 'money-danger' : ''}">${App.money(summary.buckets[bucket.key])}</td>`).join('')}
+    `;
 
     els.customerBody.innerHTML = rows.map((customer) => `
       <tr class="clickable-row" data-fifo-customer="${App.escapeHtml(customer.cariKod)}">
@@ -565,19 +620,31 @@
       ...buckets.map((bucket) => `<th class="num">${App.escapeHtml(bucket.label)}</th>`),
     ].join('');
 
-    const rows = filteredTahsildar();
-    const totalDebt = rows.reduce((sum, row) => sum + row.totalDebt, 0);
-    const totalOverdue = rows.reduce((sum, row) => sum + row.overdue, 0);
+    const invoiceRows = filteredInvoices();
+    const rows = filteredTahsildar(invoiceRows);
+    const summary = summarizeInvoices(invoiceRows);
     els.tahsildarCount.textContent = `${App.number(rows.length)} tahsildar`;
     els.tahsildarSummary.textContent = rows.length
-      ? ` · ${App.money(totalDebt, true)} kalan · ${App.money(totalOverdue, true)} eşik üstü`
+      ? ` · ${App.money(summary.totalDebt, true)} kalan · ${App.money(summary.overdue, true)} eşik üstü`
       : '';
 
     const colspan = 7 + buckets.length;
     if (!rows.length) {
       els.tahsildarBody.innerHTML = emptyState(colspan, 'Tahsildar özeti bulunamadı.');
+      els.tahsildarFoot.innerHTML = '';
       return;
     }
+
+    els.tahsildarFoot.innerHTML = `
+      <td>TOPLAM</td>
+      <td class="num money">${App.money(summary.openTotal)}</td>
+      <td class="num money">${App.money(summary.partialTotal)}</td>
+      <td class="num money">${App.money(summary.totalDebt)}</td>
+      <td class="num money ${summary.overdue > 0 ? 'money-danger' : 'money-muted'}">${summary.overdue > 0 ? App.money(summary.overdue) : '—'}</td>
+      <td class="num">${App.number(summary.invoiceCount)}</td>
+      <td class="num">${App.number(summary.debtorCount)}</td>
+      ${buckets.map((bucket) => `<td class="num money ${bucket.overdue && summary.buckets[bucket.key] > 0 ? 'money-danger' : ''}">${App.money(summary.buckets[bucket.key])}</td>`).join('')}
+    `;
 
     els.tahsildarBody.innerHTML = rows.map((tahsildar) => `
       <tr>

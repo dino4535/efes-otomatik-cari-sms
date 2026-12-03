@@ -748,6 +748,18 @@ body.app-body {
 }
 .data-table tbody tr:last-child td { border-bottom: 0; }
 .data-table tbody tr:hover { background: #f8fbfc; }
+.data-table tfoot td {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: #f1f5f9;
+  font-weight: 700;
+  border-top: 1px solid var(--line-strong);
+  border-bottom: 0;
+  white-space: nowrap;
+}
+.data-table tfoot .money { color: var(--ink); }
+.data-table tfoot .money-danger { color: var(--danger); }
 .data-table.compact th, .data-table.compact td { padding: 7px 9px; }
 .data-table .empty-state { text-align: center; color: var(--muted); padding: 28px 12px; }
 
