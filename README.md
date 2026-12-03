@@ -13,7 +13,7 @@ Kullanıcı bazlı şube ve SQL Server veritabanı seçimiyle salt okunur cari y
 - Bayi ciro analizinde devir, iskonto, yatırım, işletme katkı payı ve iade faturalarını isteğe bağlı olarak ciroya dahil etme; varsayılan olarak yalnızca normal ticari mal satışını gösterme.
 - Bayi ciro analizini Excel (`.xlsx`) olarak indirme.
 - Aynı gün fatura/tahsilat eşleştirmesi ve kalan tahsilatların en eski faturalara FIFO uygulanması.
-- Ayrı **Stok Gruplu Yaşlandırma** ekranı: direkt FIFO, tamamen açık/kısmi ödenmiş fatura ayrımı, stok grubu bazlı kalan tutar dağılımı ve kullanıcı tarafından değiştirilebilen gecikme eşiğiyle dinamik yaşlandırma kovaları.
+- Ayrı **Stok Gruplu Yaşlandırma** ekranı: direkt FIFO, tamamen açık/kısmi ödenmiş fatura ayrımı, stok grubu bazlı kalan tutar dağılımı, `TBLCASABIT.RAPOR_KODU1` bazlı tahsildar özeti ve kullanıcı tarafından değiştirilebilen gecikme eşiğiyle dinamik yaşlandırma kovaları.
 - Ayarlar ekranından ERP sunucu, port, kullanıcı ve şifre değiştirme; bağlantı testi.
 - Kullanıcı bazlı ERP veritabanı ve şube ataması; kullanıcılar bu değerleri değiştiremez, yalnızca sistem yöneticisi atayabilir.
 - Yönetici tarafından belirlenen TL toleransı (varsayılan `0`).
@@ -165,7 +165,7 @@ node scripts/check-aging.js 2026-11-11
 - Faturalar iki grupta ayrılır: **Tamamen Açık** (hiç ödeme yok) ve **Kısmi Ödenmiş** (ödenen tutar var, kalan tutar sıfırdan büyük).
 - Fatura kalanı, faturadaki stok kalemlerinin işaretli net tutarları (`STHAR_GCMIK × COALESCE(STHAR_NF, STHAR_BF)`) oranında stok gruplarına paylaştırılır. Grup kodu `TBLSTSABIT.GRUP_KODU`, grup adı `TBLSTGRUP.GRUP_ISIM` alanından okunur. Şube kaydı yoksa `SUBE_KODU = -1` global kaydı kullanılır.
 - Seçili veritabanı **BERMER** ise ve bir stok kartının grup kodu boşsa, aynı stok kodu aynı yılın **DINO** veritabanında (ör. `BERMER2026` → `DINO2026`, `BERMER2025` → `DINO2025`) tüm şube kayıtlarında aranır. DINO global (`SUBE_KODU = -1`) grubu önceliklidir; globalde yoksa şube kayıtlarındaki ilk dolu grup kullanılır. Mevcut veritabanında grup doluysa korunur, DINO grubu onu ezmez. Grup adı önce seçili veritabanından, yoksa DINO'dan alınır.
-- Grup kodu `2` bira grubu kabul edilerek `02`'ye taşınır. Adında `DEPOZİTO` / `DEPOZITO` geçen gruplar **EFES** grubunda birleştirilir. Grup kodu hâlâ boşsa `152768` (EP KASA) EFES'e, diğer stok kartları `02` BİRA'ya atanır; böylece kart `(Grupsuz)` altında kalmaz.
+- Grup kodu `2`, **EFES** grubu ve adında `DEPOZİTO` / `DEPOZITO` geçen gruplar tek bir **02 BİRA** grubunda birleştirilir. Grup kodu hâlâ boşsa stok kartı `02` BİRA'ya atanır; böylece kart `(Grupsuz)` altında kalmaz.
 - Negatif veya sıfır ağırlıklar sıfıra çekilir; tüm ağırlıklar sıfırsa kalan tutar gruplara eşit bölünür. Kuruş yuvarlama farkı grup paylarına dağıtılır ve payların toplamı her zaman fatura kalanına eşit olur.
 - **01.01 devirleri:** Rapor yılının 1 Ocak tarihli ve stok satırı olmayan devir hareketleri için aynı fatura numarası önceki yıl veritabanında (2026 için 2025, bulunamazsa 2024) aranır. Fatura bulunursa devir tutarı o faturanın stok kalem gruplarına göre bölünür. Fatura numarası yoksa veya fatura bulunamazsa carinin aynı yıllardaki fatura stok karışımı kullanılır. Hiçbir fatura bulunamazsa devir `02` BİRA grubuna düşer. Ekran alt bilgisinde kaç devirin fatura, cari karışımı veya varsayılan ile çözüldüğü gösterilir.
 - Kullanıcı **Gecikme Eşiği** alanına `1-3650` arasında bir gün değeri girer. Eşik hem `X+ gecikmiş` KPI/filtresini hem de kova sınırlarını belirler. Eşik mevcut bir kovanın içine düşerse o kova eşikte bölünür, artan günler bir sonraki kovaya eklenir:
@@ -173,8 +173,8 @@ node scripts/check-aging.js 2026-11-11
   - `20+` → `0-14`, `15-20`, `21-30`, `31-45`, `46-60`, `61+`
   - `14+` → `0-14`, `15-21`, `22-30`, `31-45`, `46-60`, `61+`
   - `50+` → `0-14`, `15-21`, `22-30`, `31-45`, `46-50`, `51+`
-- Ekranda KPI kartları, dinamik kova çipleri, tarih/eşik/stok grubu/durum/arama/eşik üstü filtreleri, **Fatura Detayı**, **Grup Özeti** ve **Cari Özeti** sekmeleri bulunur. Grup ve cari satırlarına tıklayarak fatura detayı filtrelenebilir.
-- Excel çıktısı `Grup Özeti`, `Cari Özeti` ve `Fatura Detayı` sayfalarını içerir. Çok gruplu faturalarda fatura tutarı her grup satırında tekrar eder; toplamda **Grup Payı** sütunu esas alınır.
+- Ekranda KPI kartları, dinamik kova çipleri, tarih/eşik/stok grubu/durum/arama/eşik üstü filtreleri, **Fatura Detayı**, **Grup Özeti**, **Cari Özeti** ve **Tahsildar Özeti** sekmeleri bulunur. Tahsildar özeti `TBLCASABIT.RAPOR_KODU1` alanına göre gruplanır; boş kodlar `(Atanmamış)` altında gösterilir. Grup ve cari satırlarına tıklayarak fatura detayı filtrelenebilir.
+- Excel çıktısı `Grup Özeti`, `Tahsildar Özeti`, `Cari Özeti` ve `Fatura Detayı` sayfalarını içerir. Çok gruplu faturalarda fatura tutarı her grup satırında tekrar eder; toplamda **Grup Payı** sütunu esas alınır.
 - API: `GET /api/aging-fifo`, `POST /api/aging-fifo/refresh`, `GET /api/aging-fifo/export.xlsx` ve `GET /api/aging-fifo/export.csv`. Tüm uçlar `aging.view`, dışa aktarma `aging.export` yetkisi ister.
 
 ## Ana Ekran ve Bayi Cari Hareketleri
@@ -488,7 +488,7 @@ npm test
 node scripts/check-aging.js
 ```
 
-`npm test`, yaşlandırma eşleştirme ve kova sınırlarını, Excel çıktısını, stok gruplu yaşlandırma motorunu (direkt FIFO, açık/kısmi fatura ayrımı, dinamik kova sınırları, grup paylaşımı, BERMER grup boşluklarının DINO'dan tamamlanması, 01.01 devirlerinin önceki yıl faturalarından gruplanması, yuvarlama ve Excel çıktısı), kullanıcı kapsamını, cari ekstresi hesaplamalarını, kredi kartı tahsilatı türünü, iskonto/işletme katkı payı fatura alt türlerini, tür bazlı özeti, fonlama/mevduat faizi hesabını, stok birim dönüşümü/ürün adından litre çıkarımı/manuel litre girişi/ambalaj filtresi/FIFO yaşı/Excel çıktısını, temsilci performansı ciro/tahsilat/bakiye/gecikme/cari bakiye dönüş hızı/Top 10/Excel hesaplarını, bayi ciro analizi aylık ciro/devir/iskonto/yatırım/işletme katkı payı/iade/tahsilat/Excel hesaplarını ve temsilci aylık ciro toplama/Excel hesaplarını kapsayan birim testlerini çalıştırır. `check-aging.js` gerçek ERP verisiyle kontrol toplamını doğrular; ERP erişimi gerektirir.
+`npm test`, yaşlandırma eşleştirme ve kova sınırlarını, Excel çıktısını, stok gruplu yaşlandırma motorunu (direkt FIFO, açık/kısmi fatura ayrımı, dinamik kova sınırları, grup paylaşımı, BERMER grup boşluklarının DINO'dan tamamlanması, 01.01 devirlerinin önceki yıl faturalarından gruplanması, RAPOR_KODU1 bazlı tahsildar özeti, yuvarlama ve Excel çıktısı), kullanıcı kapsamını, cari ekstresi hesaplamalarını, kredi kartı tahsilatı türünü, iskonto/işletme katkı payı fatura alt türlerini, tür bazlı özeti, fonlama/mevduat faizi hesabını, stok birim dönüşümü/ürün adından litre çıkarımı/manuel litre girişi/ambalaj filtresi/FIFO yaşı/Excel çıktısını, temsilci performansı ciro/tahsilat/bakiye/gecikme/cari bakiye dönüş hızı/Top 10/Excel hesaplarını, bayi ciro analizi aylık ciro/devir/iskonto/yatırım/işletme katkı payı/iade/tahsilat/Excel hesaplarını ve temsilci aylık ciro toplama/Excel hesaplarını kapsayan birim testlerini çalıştırır. `check-aging.js` gerçek ERP verisiyle kontrol toplamını doğrular; ERP erişimi gerektirir.
 
 ## Dizin Yapısı
 

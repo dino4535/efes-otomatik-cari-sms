@@ -57,6 +57,18 @@ function sampleData() {
         buckets: { ...BUCKETS },
       },
     ],
+    tahsildarGroups: [
+      {
+        tahsildarKod: 'THS01',
+        totalDebt: 500,
+        openTotal: 0,
+        partialTotal: 500,
+        overdue: 500,
+        invoiceCount: 1,
+        customerCount: 1,
+        buckets: { ...BUCKETS },
+      },
+    ],
     customers: [
       {
         cariKod: 'C1',
@@ -134,6 +146,20 @@ test('FIFO Excel çıktısı grup, cari ve fatura sayfalarını oluşturur', asy
   assert.equal(groupSheet.views[0].ySplit, 5);
   assert.equal(groupSheet.autoFilter.to.row, 6);
 
+  const tahsildarSheet = workbook.getWorksheet('Tahsildar Özeti');
+  assert.ok(tahsildarSheet);
+  assert.equal(tahsildarSheet.getCell('A1').value, 'Stok Gruplu Yaşlandırma · Tahsildar Özeti');
+  assert.equal(tahsildarSheet.getCell('A5').value, 'Tahsildar');
+  assert.equal(tahsildarSheet.getCell('E5').value, '30+ Gecikmiş');
+  assert.equal(tahsildarSheet.getCell('A6').value, 'THS01');
+  assert.equal(tahsildarSheet.getCell('D6').value, 500);
+  assert.equal(tahsildarSheet.getCell('E6').value, 500);
+  assert.equal(tahsildarSheet.getCell('F6').value, 1);
+  assert.equal(tahsildarSheet.getCell('G6').value, 1);
+  assert.equal(tahsildarSheet.getCell('K6').value, 500);
+  assert.equal(tahsildarSheet.getCell('A7').value, 'TOPLAM');
+  assert.deepEqual(tahsildarSheet.getCell('D7').value, { formula: 'SUM(D6:D6)' });
+
   const customerSheet = workbook.getWorksheet('Cari Özeti');
   assert.ok(customerSheet);
   assert.equal(customerSheet.getCell('A5').value, 'Cari Kod');
@@ -181,10 +207,12 @@ test('FIFO Excel dosyası yeniden okunabilir', async () => {
   await readWorkbook.xlsx.load(buffer);
 
   const groupSheet = readWorkbook.getWorksheet('Grup Özeti');
+  const tahsildarSheet = readWorkbook.getWorksheet('Tahsildar Özeti');
   const customerSheet = readWorkbook.getWorksheet('Cari Özeti');
   const invoiceSheet = readWorkbook.getWorksheet('Fatura Detayı');
 
   assert.ok(groupSheet);
+  assert.ok(tahsildarSheet);
   assert.ok(customerSheet);
   assert.ok(invoiceSheet);
   assert.equal(groupSheet.getCell('A6').value, 'G1');

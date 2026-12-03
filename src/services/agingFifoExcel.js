@@ -233,6 +233,91 @@ function buildGroupSheet(workbook, data, meta) {
   return worksheet;
 }
 
+function buildTahsildarSheet(workbook, data, meta) {
+  const bucketMeta = data.bucketsMeta || [];
+  const headers = [
+    'Tahsildar',
+    'Açık Fatura',
+    'Kısmi Kalan',
+    'Toplam Kalan',
+    `${data.threshold}+ Gecikmiş`,
+    'Fatura Sayısı',
+    'Cari Sayısı',
+    ...bucketMeta.map((bucket) => bucket.label),
+  ];
+  const widths = [20, 15, 15, 15, 16, 12, 12, ...bucketMeta.map(() => 12)];
+  const worksheet = setupSheet(workbook, 'Tahsildar Özeti', widths);
+  const lastColumn = headers.length;
+  const amountColumns = [2, 3, 4, 5, ...bucketMeta.map((_, index) => 8 + index)];
+  const countColumns = [6, 7];
+  const bucketStartColumn = 8;
+  const rows = Array.isArray(data.tahsildarGroups) ? data.tahsildarGroups : [];
+
+  addTitle(
+    worksheet,
+    lastColumn,
+    'Stok Gruplu Yaşlandırma · Tahsildar Özeti',
+    meta,
+    `Tahsildar: ${rows.length}   |   `
+      + `Toplam Açık Borç: ${formatMoney(data.summary.totalDebt)} TL   |   `
+      + `${data.threshold}+ Gecikmiş: ${formatMoney(data.summary.overdue)} TL`,
+  );
+  addHeader(worksheet, headers, widths);
+
+  rows.forEach((tahsildar, index) => {
+    const row = worksheet.getRow(DATA_START_ROW + index);
+    row.values = [
+      tahsildar.tahsildarKod || '',
+      Number(tahsildar.openTotal || 0),
+      Number(tahsildar.partialTotal || 0),
+      Number(tahsildar.totalDebt || 0),
+      Number(tahsildar.overdue || 0),
+      Number(tahsildar.invoiceCount || 0),
+      Number(tahsildar.customerCount || 0),
+      ...bucketMeta.map((bucket) => Number(tahsildar.buckets?.[bucket.key] || 0)),
+    ];
+    styleDataRow(row, amountColumns, countColumns, []);
+    if (Number(tahsildar.overdue || 0) > 0) {
+      row.getCell(5).font = { size: 10, bold: true, color: { argb: DANGER_COLOR } };
+    }
+    bucketMeta.forEach((bucket, bucketIndex) => {
+      if (bucket.overdue && Number(tahsildar.buckets?.[bucket.key] || 0) > 0) {
+        row.getCell(bucketStartColumn + bucketIndex).font = {
+          size: 10,
+          bold: true,
+          color: { argb: DANGER_COLOR },
+        };
+      }
+    });
+    if (index % 2 === 1) {
+      row.eachCell({ includeEmpty: true }, (cell) => {
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: ZEBRA_FILL } };
+      });
+    }
+  });
+
+  const lastDataRow = DATA_START_ROW + rows.length - 1;
+  const totalsRow = worksheet.getRow(lastDataRow + 1);
+  totalsRow.getCell(1).value = 'TOPLAM';
+  totalsRow.getCell(1).alignment = { horizontal: 'left' };
+  const hasData = rows.length > 0;
+  const sum = (columnNumber) => {
+    if (!hasData) return 0;
+    const letter = columnLetter(columnNumber);
+    return { formula: `SUM(${letter}${DATA_START_ROW}:${letter}${lastDataRow})` };
+  };
+  for (const columnNumber of amountColumns) {
+    totalsRow.getCell(columnNumber).value = sum(columnNumber);
+  }
+  styleTotalsRow(totalsRow, amountColumns, countColumns);
+
+  worksheet.autoFilter = {
+    from: { row: HEADER_ROW, column: 1 },
+    to: { row: hasData ? lastDataRow : HEADER_ROW, column: lastColumn },
+  };
+  return worksheet;
+}
+
 function buildCustomerSheet(workbook, data, meta) {
   const bucketMeta = data.bucketsMeta || [];
   const headers = [
@@ -457,6 +542,7 @@ function buildAgingFifoWorkbook(data) {
   ].filter(Boolean).join('   |   ');
 
   buildGroupSheet(workbook, data, meta);
+  buildTahsildarSheet(workbook, data, meta);
   buildCustomerSheet(workbook, data, meta);
   buildInvoiceSheet(workbook, data, meta);
 

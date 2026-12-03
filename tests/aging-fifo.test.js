@@ -155,17 +155,17 @@ test('BERMER grup boşsa DINO grubu, doluysa BERMER grubu kullanılır', () => {
     ],
   });
 
-  assert.equal(stockGroupMap.get('A'), 'EFES');
+  assert.equal(stockGroupMap.get('A'), '02');
   assert.equal(stockGroupMap.get('B'), '02');
   assert.equal(stockGroupMap.get('C'), '02');
   assert.equal(stockGroupMap.get('D'), '05');
   assert.equal(stockGroupMap.get('E'), '03');
   assert.equal(stockGroupMap.get('F'), '02');
   assert.equal(stockGroupMap.get('G'), '02');
-  assert.equal(stockGroupMap.get('152768'), 'EFES');
+  assert.equal(stockGroupMap.get('152768'), '02');
   assert.equal(stockGroupMap.get('152775'), '02');
   assert.equal(groupNames.get('01'), undefined);
-  assert.equal(groupNames.get('EFES'), 'EFES');
+  assert.equal(groupNames.get('EFES'), undefined);
   assert.equal(groupNames.get('02'), 'EFES-BIRA');
   assert.equal(groupNames.get('05'), 'DISTILE');
 });
@@ -299,6 +299,7 @@ function aggregateFixture() {
     temsilciKod: 'REP1',
     temsilciAdi: 'Temsilci 1',
     temsilci: 'REP1 (Temsilci 1)',
+    tahsildarKod: 'THS01',
     phone: null,
     rawPhone: null,
     email: null,
@@ -390,6 +391,14 @@ test('FIFO özeti açık/kısmi faturaları, kovaları ve grupları hesaplar', (
   assert.equal(g2.openTotal, 500);
   assert.equal(g2.partialTotal, 200);
 
+  assert.equal(report.summary.tahsildarCount, 1);
+  assert.equal(report.tahsildarGroups.length, 1);
+  assert.equal(report.tahsildarGroups[0].tahsildarKod, 'THS01');
+  assert.equal(report.tahsildarGroups[0].totalDebt, 1000);
+  assert.equal(report.tahsildarGroups[0].overdue, 500);
+  assert.equal(report.tahsildarGroups[0].invoiceCount, 2);
+  assert.equal(report.tahsildarGroups[0].customerCount, 1);
+
   const customer = report.customers[0];
   assert.equal(customer.totalDebt, 1000);
   assert.equal(customer.invoiceCount, 2);
@@ -414,4 +423,6 @@ test('FIFO özeti filtreleri özet ve grup toplamlarına uygular', () => {
   assert.equal(report.customers.length, 1);
   assert.equal(report.customers[0].invoices.length, 1);
   assert.deepEqual(report.groups.map((group) => group.groupCode), ['G1']);
+  assert.equal(report.tahsildarGroups.length, 1);
+  assert.equal(report.tahsildarGroups[0].totalDebt, 300);
 });

@@ -104,6 +104,7 @@
     <button type="button" class="tab active" data-fifo-tab="invoices">Fatura Detayı</button>
     <button type="button" class="tab" data-fifo-tab="groups">Grup Özeti</button>
     <button type="button" class="tab" data-fifo-tab="customers">Cari Özeti</button>
+    <button type="button" class="tab" data-fifo-tab="tahsildar">Tahsildar Özeti</button>
   </div>
 
   <div class="tab-panel" data-fifo-panel="invoices">
@@ -182,6 +183,26 @@
         <thead><tr id="fifoCustomerHead"></tr></thead>
         <tbody id="fifoCustomerBody">
           <tr><td colspan="12" class="empty-state">Veriler yükleniyor…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="tab-panel hidden" data-fifo-panel="tahsildar">
+    <div class="table-toolbar">
+      <div>
+        <strong id="fifoTahsildarCount">0 tahsildar</strong>
+        <span class="muted" id="fifoTahsildarSummary"></span>
+      </div>
+      <div class="toolbar-note">
+        <span class="muted">TBLCASABIT.RAPOR_KODU1 alanına göre gruplanır</span>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table compact fifo-tahsildar-table">
+        <thead><tr id="fifoTahsildarHead"></tr></thead>
+        <tbody id="fifoTahsildarBody">
+          <tr><td colspan="8" class="empty-state">Veriler yükleniyor…</td></tr>
         </tbody>
       </table>
     </div>

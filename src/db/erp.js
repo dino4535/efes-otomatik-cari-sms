@@ -128,6 +128,7 @@ async function getCustomers({ branch, customerType, database }) {
       CONVERT(varbinary(100), s.PLASIYER_KODU) AS PLASIYER_KODU_BYTES,
       CONVERT(varbinary(200), p.PLASIYER_ACIKLAMA) AS PLASIYER_ACIKLAMA_BYTES,
       CONVERT(varbinary(200), p.ISIM) AS PLASIYER_ISIM_BYTES,
+      CONVERT(varbinary(100), s.RAPOR_KODU1) AS RAPOR_KODU1_BYTES,
       VERGI_NUMARASI
     FROM TBLCASABIT s WITH (NOLOCK)
     OUTER APPLY (
@@ -150,6 +151,7 @@ async function getCustomers({ branch, customerType, database }) {
     PLASIYER_KODU_BYTES,
     PLASIYER_ACIKLAMA_BYTES,
     PLASIYER_ISIM_BYTES,
+    RAPOR_KODU1_BYTES,
     ...row
   }) => {
     const temsilciKod = decodeErpText(PLASIYER_KODU_BYTES).trim();
@@ -163,6 +165,7 @@ async function getCustomers({ branch, customerType, database }) {
       CARI_ILCE: decodeErpText(CARI_ILCE_BYTES),
       PLASIYER_KODU: temsilciKod || null,
       PLASIYER_ADI: temsilciAdi || null,
+      TAHSILDAR_KOD: decodeErpText(RAPOR_KODU1_BYTES).trim() || null,
     };
   });
 }

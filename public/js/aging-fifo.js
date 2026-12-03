@@ -30,6 +30,10 @@
     customerBody: document.getElementById('fifoCustomerBody'),
     customerCount: document.getElementById('fifoCustomerCount'),
     customerSummary: document.getElementById('fifoCustomerSummary'),
+    tahsildarHead: document.getElementById('fifoTahsildarHead'),
+    tahsildarBody: document.getElementById('fifoTahsildarBody'),
+    tahsildarCount: document.getElementById('fifoTahsildarCount'),
+    tahsildarSummary: document.getElementById('fifoTahsildarSummary'),
     overdueLabel: document.getElementById('fifoOverdueLabel'),
     overdueCustomerLabel: document.getElementById('fifoOverdueCustomerLabel'),
     onlyOverdueLabel: document.getElementById('fifoOnlyOverdueLabel'),
@@ -436,6 +440,51 @@
     `).join('');
   }
 
+  function renderTahsildarTable() {
+    const buckets = state.data?.bucketsMeta || [];
+    els.tahsildarHead.innerHTML = [
+      '<th>Tahsildar</th>',
+      '<th class="num">Açık Fatura</th>',
+      '<th class="num">Kısmi Kalan</th>',
+      '<th class="num">Toplam Kalan</th>',
+      `<th class="num">${App.escapeHtml(String(state.data?.threshold || ''))}+ Gecikmiş</th>`,
+      '<th class="num">Fatura</th>',
+      '<th class="num">Cari</th>',
+      ...buckets.map((bucket) => `<th class="num">${App.escapeHtml(bucket.label)}</th>`),
+    ].join('');
+
+    const rows = state.data?.tahsildarGroups || [];
+    const totalDebt = rows.reduce((sum, row) => sum + row.totalDebt, 0);
+    const totalOverdue = rows.reduce((sum, row) => sum + row.overdue, 0);
+    els.tahsildarCount.textContent = `${App.number(rows.length)} tahsildar`;
+    els.tahsildarSummary.textContent = rows.length
+      ? ` · ${App.money(totalDebt, true)} kalan · ${App.money(totalOverdue, true)} eşik üstü`
+      : '';
+
+    const colspan = 7 + buckets.length;
+    if (!rows.length) {
+      els.tahsildarBody.innerHTML = emptyState(colspan, 'Tahsildar özeti bulunamadı.');
+      return;
+    }
+
+    els.tahsildarBody.innerHTML = rows.map((tahsildar) => `
+      <tr>
+        <td>
+          <div class="cari-cell">
+            <strong>${App.escapeHtml(tahsildar.tahsildarKod)}</strong>
+          </div>
+        </td>
+        <td class="num money">${App.money(tahsildar.openTotal)}</td>
+        <td class="num money">${App.money(tahsildar.partialTotal)}</td>
+        <td class="num money">${App.money(tahsildar.totalDebt)}</td>
+        <td class="num money ${tahsildar.overdue > 0 ? 'money-danger' : 'money-muted'}">${tahsildar.overdue > 0 ? App.money(tahsildar.overdue) : '—'}</td>
+        <td class="num">${App.number(tahsildar.invoiceCount)}</td>
+        <td class="num">${App.number(tahsildar.customerCount)}</td>
+        ${buckets.map((bucket) => `<td class="num money ${bucket.overdue && tahsildar.buckets[bucket.key] > 0 ? 'money-danger' : ''}">${App.money(tahsildar.buckets[bucket.key])}</td>`).join('')}
+      </tr>
+    `).join('');
+  }
+
   function renderAll() {
     if (!state.data) return;
     populateGroupFilter();
@@ -445,6 +494,7 @@
     renderInvoiceTable();
     renderGroupTable();
     renderCustomerTable();
+    renderTahsildarTable();
   }
 
   function switchTab(tab) {

@@ -23,9 +23,10 @@ const MAX_THRESHOLD = 3650;
 const DEFAULT_THRESHOLD = 30;
 const CARRY_OVER_LOOKBACK_YEARS = 2;
 const UNGROUPED = '(Grupsuz)';
+const UNASSIGNED_TAHSILDAR = '(Atanmamış)';
 const DEFAULT_GROUP_LESS_GROUP = '02';
 const GROUP_LESS_STOCK_GROUPS = new Map([
-  ['152768', 'EFES'],
+  ['152768', DEFAULT_GROUP_LESS_GROUP],
   ['152775', DEFAULT_GROUP_LESS_GROUP],
 ]);
 
@@ -238,12 +239,13 @@ function previousYearDatabase(database) {
 }
 
 function buildGroupAliasMap(groupNames) {
-  // ERP'de bira grubu bazen "2", bazen "02" olarak girilmiş.
-  const aliases = new Map([['2', '02']]);
+  // ERP'de bira grubu bazen "2", bazen "02" olarak girilmiş. EFES grubu
+  // (gelir-gider, depozito) da bira grubuyla aynı kabul edilir.
+  const aliases = new Map([['2', '02'], ['EFES', '02']]);
   for (const [code, name] of groupNames) {
     const upper = String(name || '').toLocaleUpperCase('tr');
     if (upper.includes('DEPOZİTO') || upper.includes('DEPOZITO')) {
-      aliases.set(code, 'EFES');
+      aliases.set(code, '02');
     }
   }
   return aliases;
@@ -251,7 +253,6 @@ function buildGroupAliasMap(groupNames) {
 
 function applyGroupAliases(stockGroupMap, groupNames) {
   const aliases = buildGroupAliasMap(groupNames);
-  const aliasTargets = new Set(aliases.values());
   const nameByCode = new Map(groupNames);
 
   const normalizedStockGroupMap = new Map();
@@ -262,11 +263,7 @@ function applyGroupAliases(stockGroupMap, groupNames) {
   const normalizedGroupNames = new Map();
   for (const [code, name] of groupNames) {
     const target = aliases.get(code) || code;
-    if (target === 'EFES' && aliasTargets.has('EFES')) {
-      normalizedGroupNames.set('EFES', 'EFES');
-    } else {
-      normalizedGroupNames.set(target, nameByCode.get(target) || name || target);
-    }
+    normalizedGroupNames.set(target, nameByCode.get(target) || name || target);
   }
 
   return { stockGroupMap: normalizedStockGroupMap, groupNames: normalizedGroupNames };
@@ -436,6 +433,7 @@ function buildFifoCustomer({
     matchSameDay: false,
   });
 
+  const tahsildarKod = String(customer.TAHSILDAR_KOD || customer.tahsildarKod || '').trim();
   const rows = [];
   for (const item of computed.openItems) {
     if (item.remainingCents <= 0 || item.date > asOf) continue;
@@ -453,6 +451,7 @@ function buildFifoCustomer({
         cariIsim: computed.cariIsim,
         temsilciKod: computed.temsilciKod,
         temsilci: computed.temsilci,
+        tahsildarKod,
         belgeNo: String(item.belgeNo || '').trim(),
         date: item.date,
         days,
@@ -483,6 +482,7 @@ function buildFifoCustomer({
     temsilciKod: computed.temsilciKod,
     temsilciAdi: computed.temsilciAdi,
     temsilci: computed.temsilci,
+    tahsildarKod,
     phone: computed.phone,
     rawPhone: computed.rawPhone,
     email: computed.email,
@@ -518,6 +518,7 @@ function matchesFifoFilters(row, bucket, filters, search) {
     row.cariKod,
     row.cariIsim,
     row.temsilci,
+    row.tahsildarKod,
     row.belgeNo,
     row.groupCode,
     row.groupName,
@@ -554,6 +555,7 @@ function aggregateFifo({
     openInvoiceCount: 0,
     partialInvoiceCount: 0,
     groupCount: 0,
+    tahsildarCount: 0,
     totalDebtCents: 0,
     openTotalCents: 0,
     partialTotalCents: 0,
@@ -562,6 +564,7 @@ function aggregateFifo({
   };
 
   const groupMap = new Map();
+  const tahsildarMap = new Map();
   const allInvoiceKeys = new Set();
   const openInvoiceKeys = new Set();
   const partialInvoiceKeys = new Set();
@@ -645,6 +648,29 @@ function aggregateFifo({
       globalGroup.customerKeys.add(row.cariKod);
       globalGroup.buckets[bucket.key] += amount;
 
+      const tahsildarKod = String(row.tahsildarKod || '').trim() || UNASSIGNED_TAHSILDAR;
+      let tahsildar = tahsildarMap.get(tahsildarKod);
+      if (!tahsildar) {
+        tahsildar = {
+          tahsildarKod,
+          totalDebtCents: 0,
+          openTotalCents: 0,
+          partialTotalCents: 0,
+          overdueCents: 0,
+          invoiceKeys: new Set(),
+          customerKeys: new Set(),
+          buckets: emptyBuckets(bucketKeys),
+        };
+        tahsildarMap.set(tahsildarKod, tahsildar);
+      }
+      tahsildar.totalDebtCents += amount;
+      if (row.status === 'partial') tahsildar.partialTotalCents += amount;
+      else tahsildar.openTotalCents += amount;
+      if (bucket.overdue) tahsildar.overdueCents += amount;
+      tahsildar.invoiceKeys.add(key);
+      tahsildar.customerKeys.add(row.cariKod);
+      tahsildar.buckets[bucket.key] += amount;
+
       rows.push({
         ...row,
         bucket: bucket.key,
@@ -676,6 +702,7 @@ function aggregateFifo({
       temsilciKod: customer.temsilciKod,
       temsilciAdi: customer.temsilciAdi,
       temsilci: customer.temsilci,
+      tahsildarKod: customer.tahsildarKod || '',
       phone: customer.phone,
       rawPhone: customer.rawPhone,
       email: customer.email,
@@ -709,6 +736,7 @@ function aggregateFifo({
   summary.partialInvoiceCount = partialInvoiceKeys.size;
   summary.overdueInvoiceCount = overdueInvoiceKeys.size;
   summary.groupCount = groupMap.size;
+  summary.tahsildarCount = tahsildarMap.size;
 
   const groups = [...groupMap.values()]
     .map((group) => ({
@@ -723,6 +751,20 @@ function aggregateFifo({
       buckets: group.buckets,
     }))
     .sort(sortGroupSummaries);
+
+  const tahsildarGroups = [...tahsildarMap.values()]
+    .map((tahsildar) => ({
+      tahsildarKod: tahsildar.tahsildarKod,
+      totalDebtCents: tahsildar.totalDebtCents,
+      openTotalCents: tahsildar.openTotalCents,
+      partialTotalCents: tahsildar.partialTotalCents,
+      overdueCents: tahsildar.overdueCents,
+      invoiceCount: tahsildar.invoiceKeys.size,
+      customerCount: tahsildar.customerKeys.size,
+      buckets: tahsildar.buckets,
+    }))
+    .sort((a, b) => b.totalDebtCents - a.totalDebtCents
+      || a.tahsildarKod.localeCompare(b.tahsildarKod, 'tr'));
 
   publicCustomers.sort((a, b) => {
     if (b.overdueCents !== a.overdueCents) return b.overdueCents - a.overdueCents;
@@ -748,6 +790,7 @@ function aggregateFifo({
     bucketsMeta: buckets,
     summary,
     groups,
+    tahsildarGroups,
     customers: publicCustomers,
   };
 }
@@ -769,6 +812,19 @@ function publicGroup(group) {
     invoiceCount: group.invoiceCount,
     customerCount: group.customerCount,
     buckets: publicBuckets(group.buckets),
+  };
+}
+
+function publicTahsildar(tahsildar) {
+  return {
+    tahsildarKod: tahsildar.tahsildarKod,
+    totalDebt: centsToTl(tahsildar.totalDebtCents),
+    openTotal: centsToTl(tahsildar.openTotalCents),
+    partialTotal: centsToTl(tahsildar.partialTotalCents),
+    overdue: centsToTl(tahsildar.overdueCents),
+    invoiceCount: tahsildar.invoiceCount,
+    customerCount: tahsildar.customerCount,
+    buckets: publicBuckets(tahsildar.buckets),
   };
 }
 
@@ -801,6 +857,7 @@ function publicCustomer(customer) {
     temsilciKod: customer.temsilciKod,
     temsilciAdi: customer.temsilciAdi,
     temsilci: customer.temsilci,
+    tahsildarKod: customer.tahsildarKod || '',
     phone: customer.phone,
     rawPhone: customer.rawPhone,
     email: customer.email,
@@ -852,6 +909,7 @@ function toPublicFifoReport(data) {
       partialInvoiceCount: summary.partialInvoiceCount,
       overdueInvoiceCount: summary.overdueInvoiceCount,
       groupCount: summary.groupCount,
+      tahsildarCount: summary.tahsildarCount,
       totalDebt: centsToTl(summary.totalDebtCents),
       openTotal: centsToTl(summary.openTotalCents),
       partialTotal: centsToTl(summary.partialTotalCents),
@@ -862,6 +920,7 @@ function toPublicFifoReport(data) {
       buckets: publicBuckets(summary.buckets),
     },
     groups: data.groups.map(publicGroup),
+    tahsildarGroups: data.tahsildarGroups.map(publicTahsildar),
     customers: data.customers.map(publicCustomer),
   };
 }
@@ -1185,4 +1244,5 @@ module.exports = {
   buildInvoiceGroupMap,
   buildCustomerGroupMap,
   UNGROUPED,
+  UNASSIGNED_TAHSILDAR,
 };
