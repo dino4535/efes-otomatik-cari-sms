@@ -69,12 +69,15 @@
       <span>Gecikme Eşiği (gün)</span>
       <input type="number" id="fifoThreshold" min="1" max="3650" step="1" value="<%= defaultThreshold %>">
     </label>
-    <label class="field field-inline">
+    <div class="field field-inline multi-select-field">
       <span>Stok Grubu</span>
-      <select id="fifoGroup">
-        <option value="">Tümü</option>
-      </select>
-    </label>
+      <details id="fifoGroupFilter">
+        <summary id="fifoGroupSelection">Tümü</summary>
+        <div class="multi-select-panel" id="fifoGroupOptions">
+          <div class="multi-select-empty">Veriler yükleniyor…</div>
+        </div>
+      </details>
+    </div>
     <label class="field field-inline">
       <span>Durum</span>
       <select id="fifoStatus">

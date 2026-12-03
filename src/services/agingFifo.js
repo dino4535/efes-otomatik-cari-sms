@@ -525,7 +525,10 @@ function sortGroupSummaries(a, b) {
 }
 
 function matchesFifoFilters(row, bucket, filters, search) {
-  if (filters.group && row.groupCode !== filters.group) return false;
+  const groupFilters = Array.isArray(filters.groups) && filters.groups.length
+    ? filters.groups
+    : (filters.group ? [filters.group] : []);
+  if (groupFilters.length && !groupFilters.includes(row.groupCode)) return false;
   if (filters.status && row.status !== filters.status) return false;
   if (filters.bucket && bucket.key !== filters.bucket) return false;
   if (filters.overdueOnly && !bucket.overdue) return false;
@@ -1187,8 +1190,17 @@ async function getAgingFifo(options = {}) {
   const threshold = normalizeThreshold(
     options.threshold ?? getSettingNumber('aging.overdue_days', DEFAULT_THRESHOLD),
   );
+  const group = String(options.group || '').trim();
+  const groupValues = Array.isArray(options.groups)
+    ? options.groups
+    : String(options.groups || '').split(',');
+  const groups = [...new Set(groupValues
+    .map((value) => String(value || '').trim())
+    .filter(Boolean))];
+  if (!groups.length && group) groups.push(group);
   const filters = {
-    group: String(options.group || '').trim(),
+    group,
+    groups,
     status: ['open', 'partial'].includes(options.status) ? options.status : '',
     search: String(options.search || '').trim(),
     bucket: String(options.bucket || '').trim(),
@@ -1200,6 +1212,7 @@ async function getAgingFifo(options = {}) {
     baseKey,
     threshold,
     filters.group,
+    filters.groups.join(','),
     filters.status,
     filters.search,
     filters.bucket,

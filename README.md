@@ -173,7 +173,7 @@ node scripts/check-aging.js 2026-11-11
   - `20+` → `0-14`, `15-20`, `21-30`, `31-45`, `46-60`, `61+`
   - `14+` → `0-14`, `15-21`, `22-30`, `31-45`, `46-60`, `61+`
   - `50+` → `0-14`, `15-21`, `22-30`, `31-45`, `46-50`, `51+`
-- Ekranda KPI kartları, dinamik kova çipleri, tarih/eşik/stok grubu/durum/arama/eşik üstü filtreleri, **Fatura Detayı**, **Grup Özeti**, **Cari Özeti** ve **Tahsildar Özeti** sekmeleri bulunur. KPI kartları ve kova çipleri seçili stok grubu, durum, arama ve eşik üstü filtresine göre yeniden hesaplanır. Tahsildar özeti `TBLCASABIT.RAPOR_KODU1` alanına göre gruplanır; boş kodlar `(Atanmamış)` altında gösterilir. Grup ve cari satırlarına tıklayarak fatura detayı filtrelenebilir.
+- Ekranda KPI kartları, dinamik kova çipleri, tarih/eşik/stok grubu (çoktan seçmeli)/durum/arama/eşik üstü filtreleri, **Fatura Detayı**, **Grup Özeti**, **Cari Özeti** ve **Tahsildar Özeti** sekmeleri bulunur. KPI kartları ve kova çipleri seçili stok grupları, durum, arama ve eşik üstü filtresine göre yeniden hesaplanır. Tahsildar özeti `TBLCASABIT.RAPOR_KODU1` alanına göre gruplanır; boş kodlar `(Atanmamış)` altında gösterilir. Grup ve cari satırlarına tıklayarak fatura detayı filtrelenebilir.
 - Excel çıktısı `Grup Özeti`, `Tahsildar Özeti`, `Cari Özeti` ve `Fatura Detayı` sayfalarını içerir. Çok gruplu faturalarda fatura tutarı her grup satırında tekrar eder; toplamda **Grup Payı** sütunu esas alınır.
 - API: `GET /api/aging-fifo`, `POST /api/aging-fifo/refresh`, `GET /api/aging-fifo/export.xlsx` ve `GET /api/aging-fifo/export.csv`. Tüm uçlar `aging.view`, dışa aktarma `aging.export` yetkisi ister.
 

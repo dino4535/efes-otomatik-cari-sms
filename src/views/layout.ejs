@@ -11,8 +11,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="csrf-token" content="<%= csrfToken %>">
   <title><%= title ? `${title} · ` : '' %><%= companyName %> Cari SMS</title>
-  <link rel="stylesheet" href="/public/css/app.css">
-  <script src="/public/js/common.js" defer></script>
+  <link rel="stylesheet" href="/public/css/app.css?v=<%= assetVersion %>">
+  <script src="/public/js/common.js?v=<%= assetVersion %>" defer></script>
 </head>
 <body class="app-body">
   <svg class="icon-sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">

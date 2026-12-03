@@ -27,6 +27,9 @@ function optionsFrom(source = {}) {
       ? Number(source.threshold)
       : undefined,
     group: source.group ? String(source.group) : '',
+    groups: source.groups
+      ? String(source.groups).split(',').map((value) => value.trim()).filter(Boolean)
+      : (source.group ? [String(source.group)] : []),
     status: source.status ? String(source.status) : '',
     search: source.search ? String(source.search) : '',
     bucket: source.bucket ? String(source.bucket) : '',

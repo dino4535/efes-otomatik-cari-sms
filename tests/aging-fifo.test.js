@@ -430,3 +430,25 @@ test('FIFO özeti filtreleri özet ve grup toplamlarına uygular', () => {
   assert.equal(report.tahsildarGroups.length, 1);
   assert.equal(report.tahsildarGroups[0].totalDebt, 300);
 });
+
+test('FIFO özeti birden fazla stok grubunu birlikte filtreler', () => {
+  const all = toPublicFifoReport(aggregateFifo({
+    customers: [aggregateFixture()],
+    threshold: 30,
+    asOf: AS_OF,
+    filters: { groups: ['G1', 'G2'] },
+  }));
+
+  assert.equal(all.summary.totalDebt, 1000);
+  assert.equal(all.summary.groupCount, 2);
+
+  const single = toPublicFifoReport(aggregateFifo({
+    customers: [aggregateFixture()],
+    threshold: 30,
+    asOf: AS_OF,
+    filters: { groups: ['G2'] },
+  }));
+
+  assert.equal(single.summary.totalDebt, 700);
+  assert.deepEqual(single.groups.map((group) => group.groupCode), ['G2']);
+});

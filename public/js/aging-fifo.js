@@ -7,7 +7,9 @@
   const els = {
     asOf: document.getElementById('fifoAsOf'),
     threshold: document.getElementById('fifoThreshold'),
-    group: document.getElementById('fifoGroup'),
+    groupFilter: document.getElementById('fifoGroupFilter'),
+    groupSelection: document.getElementById('fifoGroupSelection'),
+    groupOptions: document.getElementById('fifoGroupOptions'),
     status: document.getElementById('fifoStatus'),
     search: document.getElementById('fifoSearch'),
     onlyOverdue: document.getElementById('fifoOnlyOverdue'),
@@ -49,7 +51,7 @@
     defaultThreshold: Number(els.threshold?.value || 30),
     filters: {
       search: '',
-      group: '',
+      groups: [],
       status: '',
       bucket: '',
       onlyOverdue: false,
@@ -86,7 +88,7 @@
     if (!state.data) return [];
     const needle = state.filters.search.toLocaleLowerCase('tr');
     const rows = state.invoices.filter((invoice) => {
-      if (state.filters.group && invoice.groupCode !== state.filters.group) return false;
+      if (state.filters.groups.length && !state.filters.groups.includes(invoice.groupCode)) return false;
       if (state.filters.status && invoice.status !== state.filters.status) return false;
       if (!ignoreBucket && state.filters.bucket && invoice.bucket !== state.filters.bucket) return false;
       if (state.filters.onlyOverdue && !invoice.overdue) return false;
@@ -355,7 +357,7 @@
       const params = new URLSearchParams();
       params.set('asOf', data.asOf);
       params.set('threshold', String(data.threshold));
-      if (state.filters.group) params.set('group', state.filters.group);
+      if (state.filters.groups.length) params.set('groups', state.filters.groups.join(','));
       if (state.filters.status) params.set('status', state.filters.status);
       if (state.filters.search) params.set('search', state.filters.search);
       if (state.filters.bucket) params.set('bucket', state.filters.bucket);
@@ -364,18 +366,39 @@
     }
   }
 
+  function groupSelectionLabel(groups) {
+    if (!groups.length) return 'Tümü';
+    if (groups.length === 1) {
+      const group = state.data?.groups.find((item) => item.groupCode === groups[0]);
+      return group
+        ? `${group.groupCode} · ${group.groupName || ''}`
+        : groups[0];
+    }
+    return `${groups.length} grup seçili`;
+  }
+
   function populateGroupFilter() {
     if (!state.data) return;
-    const selected = state.filters.group;
     const groups = [...state.data.groups]
       .sort((a, b) => a.groupCode.localeCompare(b.groupCode, 'tr'));
-    els.group.innerHTML = [
-      '<option value="">Tümü</option>',
-      ...groups.map((group) => `<option value="${App.escapeHtml(group.groupCode)}">${App.escapeHtml(group.groupCode)} · ${App.escapeHtml(group.groupName || '')}</option>`),
+    const valid = new Set(groups.map((group) => group.groupCode));
+    state.filters.groups = state.filters.groups.filter((code) => valid.has(code));
+    const selected = new Set(state.filters.groups);
+    const allChecked = selected.size === 0;
+
+    els.groupOptions.innerHTML = [
+      `<label class="multi-select-option multi-select-all">
+        <input type="checkbox" data-group-all${allChecked ? ' checked' : ''}>
+        <span>Tümü</span>
+      </label>`,
+      ...groups.map((group) => `
+        <label class="multi-select-option">
+          <input type="checkbox" data-group="${App.escapeHtml(group.groupCode)}"${selected.has(group.groupCode) ? ' checked' : ''}>
+          <span>${App.escapeHtml(group.groupCode)} · ${App.escapeHtml(group.groupName || '')}</span>
+        </label>
+      `),
     ].join('');
-    const exists = groups.some((group) => group.groupCode === selected);
-    els.group.value = exists ? selected : '';
-    state.filters.group = els.group.value;
+    els.groupSelection.textContent = groupSelectionLabel(state.filters.groups);
   }
 
   function renderInvoiceTable() {
@@ -626,9 +649,8 @@
       if (state.filters.bucket && !data.bucketsMeta.some((bucket) => bucket.key === state.filters.bucket)) {
         state.filters.bucket = '';
       }
-      if (state.filters.group && !data.groups.some((group) => group.groupCode === state.filters.group)) {
-        state.filters.group = '';
-      }
+      const availableGroups = new Set(data.groups.map((group) => group.groupCode));
+      state.filters.groups = state.filters.groups.filter((code) => availableGroups.has(code));
       renderAll();
       if (force) App.toast('Stok gruplu yaşlandırma verileri yenilendi.', 'success');
     } catch (error) {
@@ -643,13 +665,13 @@
   function resetFilters() {
     state.filters = {
       search: '',
-      group: '',
+      groups: [],
       status: '',
       bucket: '',
       onlyOverdue: false,
     };
     els.search.value = '';
-    els.group.value = '';
+    els.groupFilter.open = false;
     els.status.value = '';
     els.onlyOverdue.checked = false;
     els.threshold.value = String(state.defaultThreshold);
@@ -659,7 +681,6 @@
 
   function applyClientFilters() {
     state.filters.search = els.search.value.trim();
-    state.filters.group = els.group.value;
     state.filters.status = els.status.value;
     state.filters.onlyOverdue = els.onlyOverdue.checked;
     state.page = 1;
@@ -677,10 +698,10 @@
   els.groupBody.addEventListener('click', (event) => {
     const row = event.target.closest('[data-fifo-group]');
     if (!row) return;
-    state.filters.group = row.dataset.fifoGroup;
+    state.filters.groups = row.dataset.fifoGroup ? [row.dataset.fifoGroup] : [];
     state.filters.bucket = '';
     state.page = 1;
-    els.group.value = state.filters.group;
+    els.groupFilter.open = false;
     switchTab('invoices');
     renderAll();
   });
@@ -696,7 +717,33 @@
     renderAll();
   });
 
-  els.group.addEventListener('change', applyClientFilters);
+  els.groupOptions.addEventListener('change', (event) => {
+    const all = event.target.closest('[data-group-all]');
+    const item = event.target.closest('[data-group]');
+    if (all) {
+      if (!event.target.checked) {
+        event.target.checked = true;
+        return;
+      }
+      state.filters.groups = [];
+    } else if (item) {
+      const code = item.dataset.group;
+      if (item.checked) {
+        if (!state.filters.groups.includes(code)) state.filters.groups.push(code);
+      } else {
+        state.filters.groups = state.filters.groups.filter((value) => value !== code);
+      }
+    }
+    state.page = 1;
+    renderAll();
+  });
+
+  document.addEventListener('click', (event) => {
+    if (els.groupFilter && !els.groupFilter.contains(event.target)) {
+      els.groupFilter.open = false;
+    }
+  });
+
   els.status.addEventListener('change', applyClientFilters);
   els.onlyOverdue.addEventListener('change', applyClientFilters);
   els.search.addEventListener('input', () => {
