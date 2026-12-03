@@ -132,6 +132,7 @@ test('BERMER grup boşsa DINO grubu, doluysa BERMER grubu kullanılır', () => {
       { STOK_KODU: 'E', GRUP_KODU: '', SUBE_KODU: 0 },
       { STOK_KODU: 'E', GRUP_KODU: '03', SUBE_KODU: -1 },
       { STOK_KODU: 'G', GRUP_KODU: '2', SUBE_KODU: 0 },
+      { STOK_KODU: 'H', GRUP_KODU: '07', SUBE_KODU: 0 },
       { STOK_KODU: '152768', GRUP_KODU: '', SUBE_KODU: 0 },
       { STOK_KODU: '152775', GRUP_KODU: '', SUBE_KODU: 0 },
     ],
@@ -158,16 +159,19 @@ test('BERMER grup boşsa DINO grubu, doluysa BERMER grubu kullanılır', () => {
   assert.equal(stockGroupMap.get('A'), '02');
   assert.equal(stockGroupMap.get('B'), '02');
   assert.equal(stockGroupMap.get('C'), '02');
-  assert.equal(stockGroupMap.get('D'), '05');
+  assert.equal(stockGroupMap.get('D'), 'ALKOL');
   assert.equal(stockGroupMap.get('E'), '03');
   assert.equal(stockGroupMap.get('F'), '02');
   assert.equal(stockGroupMap.get('G'), '02');
+  assert.equal(stockGroupMap.get('H'), 'ALKOL');
   assert.equal(stockGroupMap.get('152768'), '02');
   assert.equal(stockGroupMap.get('152775'), '02');
   assert.equal(groupNames.get('01'), undefined);
   assert.equal(groupNames.get('EFES'), undefined);
   assert.equal(groupNames.get('02'), 'EFES-BIRA');
-  assert.equal(groupNames.get('05'), 'DISTILE');
+  assert.equal(groupNames.get('05'), undefined);
+  assert.equal(groupNames.get('07'), undefined);
+  assert.equal(groupNames.get('ALKOL'), 'AĞIR ALKOL');
 });
 
 test('önceki yıl veritabanı adı yıl ekinden türetilir', () => {
