@@ -387,6 +387,83 @@ async function getInvoiceLines({ branch, database, cariKod, startDate, endDate }
   }));
 }
 
+/**
+ * FIFO yaşlandırmada fatura kalanını stok grubuna paylaştırmak için fatura
+ * kalemlerini stok bazında toplar. Satırlar STHAR_CARIKOD ile cariye ve FISNO
+ * ile faturaya bağlanır; yalnızca borçlu B/C faturaları dikkate alınır.
+ * Miktar × birim fiyat işaretli toplanır; iade/depozito satırları netleşir.
+ */
+async function getInvoiceGroupLines({ branch, asOf, database }) {
+  const pool = await getPool({ database });
+  const request = pool.request();
+  request.input('branch', sql.SmallInt, branch);
+  request.input('asOf', sql.Date, asOf);
+  const result = await request.query(`
+    SELECT
+      CONVERT(varbinary(100), s.STHAR_CARIKOD) AS CARI_KOD_BYTES,
+      s.FISNO AS BELGE_NO,
+      s.STOK_KODU,
+      SUM(
+        ISNULL(s.STHAR_GCMIK, 0)
+        * COALESCE(NULLIF(s.STHAR_NF, 0), s.STHAR_BF, 0)
+      ) AS TUTAR
+    FROM TBLSTHAR s WITH (NOLOCK)
+    WHERE s.SUBE_KODU = @branch
+      AND EXISTS (
+        SELECT 1
+        FROM TBLCAHAR h WITH (NOLOCK)
+        WHERE h.SUBE_KODU = s.SUBE_KODU
+          AND h.CARI_KOD = s.STHAR_CARIKOD
+          AND h.BELGE_NO = s.FISNO
+          AND h.HAREKET_TURU IN ('B', 'C')
+          AND h.BORC > 0
+          AND h.TARIH < DATEADD(day, 1, @asOf)
+      )
+    GROUP BY s.STHAR_CARIKOD, s.FISNO, s.STOK_KODU
+  `);
+  return result.recordset.map(({ CARI_KOD_BYTES, ...row }) => ({
+    ...row,
+    CARI_KOD: decodeErpText(CARI_KOD_BYTES),
+  }));
+}
+
+async function getStockMaster({ branch, database }) {
+  const pool = await getPool({ database });
+  const request = pool.request();
+  request.input('branch', sql.SmallInt, branch);
+  const result = await request.query(`
+    SELECT
+      STOK_KODU,
+      CONVERT(varbinary(100), GRUP_KODU) AS GRUP_KODU_BYTES,
+      SUBE_KODU
+    FROM TBLSTSABIT WITH (NOLOCK)
+    WHERE SUBE_KODU IN (@branch, -1)
+  `);
+  return result.recordset.map(({ GRUP_KODU_BYTES, ...row }) => ({
+    ...row,
+    GRUP_KODU: decodeErpText(GRUP_KODU_BYTES),
+  }));
+}
+
+async function getStockGroups({ branch, database }) {
+  const pool = await getPool({ database });
+  const request = pool.request();
+  request.input('branch', sql.SmallInt, branch);
+  const result = await request.query(`
+    SELECT
+      CONVERT(varbinary(100), GRUP_KOD) AS GRUP_KOD_BYTES,
+      CONVERT(varbinary(200), GRUP_ISIM) AS GRUP_ISIM_BYTES,
+      SUBE_KODU
+    FROM TBLSTGRUP WITH (NOLOCK)
+    WHERE SUBE_KODU IN (@branch, -1)
+  `);
+  return result.recordset.map(({ GRUP_KOD_BYTES, GRUP_ISIM_BYTES, ...row }) => ({
+    ...row,
+    GRUP_KOD: decodeErpText(GRUP_KOD_BYTES),
+    GRUP_ISIM: decodeErpText(GRUP_ISIM_BYTES),
+  }));
+}
+
 async function getCustomerMovementsUntil({ branch, database, cariKod, endDate }) {
   const pool = await getPool({ database });
   const request = pool.request();
@@ -761,6 +838,9 @@ module.exports = {
   getStatementMovements,
   getInvoiceLineKinds,
   getInvoiceLines,
+  getInvoiceGroupLines,
+  getStockMaster,
+  getStockGroups,
   getCustomerMovementsUntil,
   getStatementOpeningBalance,
   getCustomerBalance,

@@ -13,6 +13,7 @@ Kullanıcı bazlı şube ve SQL Server veritabanı seçimiyle salt okunur cari y
 - Bayi ciro analizinde devir, iskonto, yatırım, işletme katkı payı ve iade faturalarını isteğe bağlı olarak ciroya dahil etme; varsayılan olarak yalnızca normal ticari mal satışını gösterme.
 - Bayi ciro analizini Excel (`.xlsx`) olarak indirme.
 - Aynı gün fatura/tahsilat eşleştirmesi ve kalan tahsilatların en eski faturalara FIFO uygulanması.
+- Ayrı **FIFO Cari Yaşlandırma** ekranı: direkt FIFO, tamamen açık/kısmi ödenmiş fatura ayrımı, stok grubu bazlı kalan tutar dağılımı ve kullanıcı tarafından değiştirilebilen gecikme eşiğiyle dinamik yaşlandırma kovaları.
 - Ayarlar ekranından ERP sunucu, port, kullanıcı ve şifre değiştirme; bağlantı testi.
 - Kullanıcı bazlı ERP veritabanı ve şube ataması; kullanıcılar bu değerleri değiştiremez, yalnızca sistem yöneticisi atayabilir.
 - Yönetici tarafından belirlenen TL toleransı (varsayılan `0`).
@@ -154,6 +155,24 @@ Kontrol betiği:
 node scripts/check-aging.js
 node scripts/check-aging.js 2026-11-11
 ```
+
+## FIFO Cari Yaşlandırma
+
+`/fifo-yaslandirma` ekranı mevcut cari yaşlandırmadan ayrı çalışır ve ERP'ye yalnızca okuma yapar.
+
+- **Direkt FIFO:** Tahsilatlar en eski faturadan başlanarak kapatılır. Aynı gün içinde tutarı birebir aynı olan fatura/tahsilat çiftleri özel olarak eşleştirilmez; tahsilat normal FIFO akışına girer.
+- Yaş, fatura tarihi ile rapor tarihi arasındaki gün farkıdır. Gelecek tarihli faturalar rapora dahil edilmez.
+- Faturalar iki grupta ayrılır: **Tamamen Açık** (hiç ödeme yok) ve **Kısmi Ödenmiş** (ödenen tutar var, kalan tutar sıfırdan büyük).
+- Fatura kalanı, faturadaki stok kalemlerinin işaretli net tutarları (`STHAR_GCMIK × COALESCE(STHAR_NF, STHAR_BF)`) oranında stok gruplarına paylaştırılır. Grup kodu `TBLSTSABIT.GRUP_KODU`, grup adı `TBLSTGRUP.GRUP_ISIM` alanından okunur. Şube kaydı yoksa `SUBE_KODU = -1` global kaydı kullanılır.
+- Negatif veya sıfır ağırlıklar sıfıra çekilir; tüm ağırlıklar sıfırsa kalan tutar gruplara eşit bölünür. Stok kalemi olmayan faturalar `(Grupsuz)` altında gösterilir. Kuruş yuvarlama farkı grup paylarına dağıtılır ve payların toplamı her zaman fatura kalanına eşit olur.
+- Kullanıcı **Gecikme Eşiği** alanına `1-3650` arasında bir gün değeri girer. Eşik hem `X+ gecikmiş` KPI/filtresini hem de kova sınırlarını belirler. Eşik mevcut bir kovanın içine düşerse o kova eşikte bölünür, artan günler bir sonraki kovaya eklenir:
+  - `30+` → `0-14`, `15-21`, `22-30`, `31-45`, `46-60`, `61+`
+  - `20+` → `0-14`, `15-20`, `21-30`, `31-45`, `46-60`, `61+`
+  - `14+` → `0-14`, `15-21`, `22-30`, `31-45`, `46-60`, `61+`
+  - `50+` → `0-14`, `15-21`, `22-30`, `31-45`, `46-50`, `51+`
+- Ekranda KPI kartları, dinamik kova çipleri, tarih/eşik/stok grubu/durum/arama/eşik üstü filtreleri, **Fatura Detayı**, **Grup Özeti** ve **Cari Özeti** sekmeleri bulunur. Grup ve cari satırlarına tıklayarak fatura detayı filtrelenebilir.
+- Excel çıktısı `Grup Özeti`, `Cari Özeti` ve `Fatura Detayı` sayfalarını içerir. Çok gruplu faturalarda fatura tutarı her grup satırında tekrar eder; toplamda **Grup Payı** sütunu esas alınır.
+- API: `GET /api/aging-fifo`, `POST /api/aging-fifo/refresh`, `GET /api/aging-fifo/export.xlsx` ve `GET /api/aging-fifo/export.csv`. Tüm uçlar `aging.view`, dışa aktarma `aging.export` yetkisi ister.
 
 ## Ana Ekran ve Bayi Cari Hareketleri
 
@@ -466,7 +485,7 @@ npm test
 node scripts/check-aging.js
 ```
 
-`npm test`, yaşlandırma eşleştirme ve kova sınırlarını, Excel çıktısını, kullanıcı kapsamını, cari ekstresi hesaplamalarını, kredi kartı tahsilatı türünü, iskonto/işletme katkı payı fatura alt türlerini, tür bazlı özeti, fonlama/mevduat faizi hesabını, stok birim dönüşümü/ürün adından litre çıkarımı/manuel litre girişi/ambalaj filtresi/FIFO yaşı/Excel çıktısını, temsilci performansı ciro/tahsilat/bakiye/gecikme/cari bakiye dönüş hızı/Top 10/Excel hesaplarını, bayi ciro analizi aylık ciro/devir/iskonto/yatırım/işletme katkı payı/iade/tahsilat/Excel hesaplarını ve temsilci aylık ciro toplama/Excel hesaplarını kapsayan birim testlerini çalıştırır. `check-aging.js` gerçek ERP verisiyle kontrol toplamını doğrular; ERP erişimi gerektirir.
+`npm test`, yaşlandırma eşleştirme ve kova sınırlarını, Excel çıktısını, FIFO cari yaşlandırma motorunu (direkt FIFO, açık/kısmi fatura ayrımı, dinamik kova sınırları, grup paylaşımı, yuvarlama ve Excel çıktısı), kullanıcı kapsamını, cari ekstresi hesaplamalarını, kredi kartı tahsilatı türünü, iskonto/işletme katkı payı fatura alt türlerini, tür bazlı özeti, fonlama/mevduat faizi hesabını, stok birim dönüşümü/ürün adından litre çıkarımı/manuel litre girişi/ambalaj filtresi/FIFO yaşı/Excel çıktısını, temsilci performansı ciro/tahsilat/bakiye/gecikme/cari bakiye dönüş hızı/Top 10/Excel hesaplarını, bayi ciro analizi aylık ciro/devir/iskonto/yatırım/işletme katkı payı/iade/tahsilat/Excel hesaplarını ve temsilci aylık ciro toplama/Excel hesaplarını kapsayan birim testlerini çalıştırır. `check-aging.js` gerçek ERP verisiyle kontrol toplamını doğrular; ERP erişimi gerektirir.
 
 ## Dizin Yapısı
 
@@ -487,6 +506,8 @@ scripts/
   backup.js              SQLite yedeği
 install-ubuntu.sh        Ubuntu/Docker otomatik kurulum betiği (kurulumdan sonra kendini siler)
 tests/aging.test.js      Yaşlandırma birim testleri
+tests/aging-fifo.test.js FIFO cari yaşlandırma ve dinamik kova testleri
+tests/aging-fifo-export.test.js  FIFO Excel çıktısı testleri
 tests/ledger.test.js     Cari ekstresi birim testleri
 tests/stock.test.js      Stok hesaplama ve Excel birim testleri
 tests/representatives.test.js  Temsilci performansı ve Excel birim testleri

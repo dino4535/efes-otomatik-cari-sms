@@ -1,0 +1,306 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const {
+  buildFifoBuckets,
+  splitRemaining,
+  buildFifoCustomer,
+  aggregateFifo,
+  toPublicFifoReport,
+  normalizeThreshold,
+  UNGROUPED,
+} = require('../src/services/agingFifo');
+
+const AS_OF = '2026-11-11';
+
+function movement({ id, date, type = 'B', borc = 0, alacak = 0, belge = '' }) {
+  return {
+    CARI_KOD: 'C1',
+    TARIH_GUN: date,
+    TARIH_STR: `${date} 00:00:00`,
+    VADE_GUN: date,
+    BELGE_NO: belge,
+    ACIKLAMA: '',
+    HAREKET_TURU: type,
+    BORC: borc,
+    ALACAK: alacak,
+    INC_KEY_NUMBER: id,
+  };
+}
+
+function customer() {
+  return {
+    CARI_KOD: 'C1',
+    CARI_ISIM: 'Test Cari',
+    PLASIYER_KODU: 'REP1',
+    PLASIYER_ADI: 'Temsilci 1',
+  };
+}
+
+function invoiceKey(cariKod, belgeNo) {
+  return `${cariKod}\u0000${belgeNo}`;
+}
+
+test('gecikme eşiği kova sınırlarını dinamik belirler', () => {
+  const labels = (threshold) => buildFifoBuckets(threshold).map((bucket) => bucket.label);
+
+  assert.deepEqual(labels(30), ['0-14', '15-21', '22-30', '31-45', '46-60', '61+']);
+  assert.deepEqual(labels(14), ['0-14', '15-21', '22-30', '31-45', '46-60', '61+']);
+  assert.deepEqual(labels(20), ['0-14', '15-20', '21-30', '31-45', '46-60', '61+']);
+  assert.deepEqual(labels(50), ['0-14', '15-21', '22-30', '31-45', '46-50', '51+']);
+  assert.deepEqual(labels(7), ['0-7', '8-21', '22-30', '31-45', '46-60', '61+']);
+});
+
+test('eşik üstü kovalar yalnızca eşikten büyük günleri kapsar', () => {
+  const buckets = buildFifoBuckets(30);
+  assert.equal(buckets.find((bucket) => bucket.label === '22-30').overdue, false);
+  assert.equal(buckets.find((bucket) => bucket.label === '31-45').overdue, true);
+
+  const threshold20 = buildFifoBuckets(20);
+  assert.equal(threshold20.find((bucket) => bucket.label === '15-20').overdue, false);
+  assert.equal(threshold20.find((bucket) => bucket.label === '21-30').overdue, true);
+});
+
+test('eşik değeri 1 ile 3650 aralığına sıkıştırılır', () => {
+  assert.equal(normalizeThreshold(0), 1);
+  assert.equal(normalizeThreshold(-4), 1);
+  assert.equal(normalizeThreshold('21.9'), 21);
+  assert.equal(normalizeThreshold(99999), 3650);
+  assert.equal(normalizeThreshold('abc'), 30);
+});
+
+test('kalan tutar grup ağırlıklarına göre kuruş hassasiyetinde bölünür', () => {
+  const shares = splitRemaining(100000, [
+    { groupCode: 'G1', weight: 1000 },
+    { groupCode: 'G2', weight: 500 },
+  ]);
+
+  assert.deepEqual(shares, [
+    { groupCode: 'G1', cents: 66667 },
+    { groupCode: 'G2', cents: 33333 },
+  ]);
+  assert.equal(shares.reduce((sum, share) => sum + share.cents, 0), 100000);
+});
+
+test('grup ağırlığı yoksa veya negatifse eşit paylaşım yapılır', () => {
+  assert.deepEqual(splitRemaining(100, []), [{ groupCode: UNGROUPED, cents: 100 }]);
+
+  const shares = splitRemaining(100, [
+    { groupCode: 'G1', weight: -10 },
+    { groupCode: 'G2', weight: 0 },
+    { groupCode: 'G3', weight: 0 },
+  ]);
+
+  assert.deepEqual(shares, [
+    { groupCode: 'G1', cents: 34 },
+    { groupCode: 'G2', cents: 33 },
+    { groupCode: 'G3', cents: 33 },
+  ]);
+  assert.equal(shares.reduce((sum, share) => sum + share.cents, 0), 100);
+});
+
+test('tek grup negatifken diğer grup tüm kalanı alır', () => {
+  const shares = splitRemaining(10000, [
+    { groupCode: 'G1', weight: 1000 },
+    { groupCode: 'G2', weight: -500 },
+  ]);
+
+  assert.deepEqual(shares, [{ groupCode: 'G1', cents: 10000 }]);
+});
+
+test('direkt FIFO aynı gün birebir eşleştirme yapmadan eski faturayı kapatır', () => {
+  const result = buildFifoCustomer({
+    customer: customer(),
+    movements: [
+      movement({ id: 1, date: '2026-10-01', borc: 1000, belge: 'F1' }),
+      movement({ id: 2, date: '2026-11-10', borc: 500, belge: 'F2' }),
+      movement({ id: 3, date: '2026-11-10', alacak: 500, type: 'D', belge: 'T1' }),
+    ],
+    asOf: AS_OF,
+    invoiceGroups: new Map([
+      [invoiceKey('C1', 'F1'), [
+        { groupCode: 'G1', weight: 1000 },
+        { groupCode: 'G2', weight: 500 },
+      ]],
+      [invoiceKey('C1', 'F2'), [{ groupCode: 'G2', weight: 500 }]],
+    ]),
+    groupNames: new Map([['G1', 'Grup 1'], ['G2', 'Grup 2']]),
+  });
+
+  assert.ok(result);
+  assert.equal(result.totalDebtCents, 100000);
+  assert.equal(result.oldestDays, 41);
+  assert.equal(result.openCount, 2);
+
+  const f1 = result.rows.filter((row) => row.belgeNo === 'F1');
+  assert.deepEqual(f1.map((row) => [row.groupCode, row.remainingCents]), [
+    ['G1', 33333],
+    ['G2', 16667],
+  ]);
+  assert.equal(f1[0].status, 'partial');
+  assert.equal(f1[0].paidCents, 50000);
+  assert.equal(f1[0].groupName, 'Grup 1');
+
+  const f2 = result.rows.filter((row) => row.belgeNo === 'F2');
+  assert.deepEqual(f2.map((row) => [row.groupCode, row.remainingCents]), [
+    ['G2', 50000],
+  ]);
+  assert.equal(f2[0].status, 'open');
+});
+
+test('stok grubu olmayan fatura grupsuz kovasına düşer', () => {
+  const result = buildFifoCustomer({
+    customer: customer(),
+    movements: [
+      movement({ id: 1, date: '2026-11-01', borc: 250, belge: 'F1' }),
+    ],
+    asOf: AS_OF,
+  });
+
+  assert.ok(result);
+  assert.equal(result.rows.length, 1);
+  assert.equal(result.rows[0].groupCode, UNGROUPED);
+  assert.equal(result.rows[0].groupName, 'Grupsuz');
+  assert.equal(result.rows[0].remainingCents, 25000);
+});
+
+test('gelecek tarihli fatura rapora dahil edilmez', () => {
+  const result = buildFifoCustomer({
+    customer: customer(),
+    movements: [
+      movement({ id: 1, date: '2026-11-01', borc: 100, belge: 'F1' }),
+      movement({ id: 2, date: '2026-12-01', borc: 100, belge: 'F2' }),
+    ],
+    asOf: AS_OF,
+  });
+
+  assert.ok(result);
+  assert.deepEqual(result.rows.map((row) => row.belgeNo), ['F1']);
+  assert.equal(result.totalDebtCents, 10000);
+});
+
+function aggregateFixture() {
+  const base = {
+    cariKod: 'C1',
+    cariIsim: 'Test Cari',
+    temsilciKod: 'REP1',
+    temsilciAdi: 'Temsilci 1',
+    temsilci: 'REP1 (Temsilci 1)',
+    phone: null,
+    rawPhone: null,
+    email: null,
+    city: null,
+    district: null,
+    taxNumber: null,
+    openCount: 2,
+  };
+
+  return {
+    ...base,
+    rows: [
+      {
+        ...base,
+        belgeNo: 'F1',
+        date: '2026-10-01',
+        days: 41,
+        status: 'partial',
+        invoiceAmountCents: 100000,
+        paidCents: 50000,
+        remainingCents: 30000,
+        invoiceRemainingCents: 50000,
+        groupCode: 'G1',
+        groupName: 'Grup 1',
+        invoiceGroupCount: 2,
+      },
+      {
+        ...base,
+        belgeNo: 'F1',
+        date: '2026-10-01',
+        days: 41,
+        status: 'partial',
+        invoiceAmountCents: 100000,
+        paidCents: 50000,
+        remainingCents: 20000,
+        invoiceRemainingCents: 50000,
+        groupCode: 'G2',
+        groupName: 'Grup 2',
+        invoiceGroupCount: 2,
+      },
+      {
+        ...base,
+        belgeNo: 'F2',
+        date: '2026-11-10',
+        days: 1,
+        status: 'open',
+        invoiceAmountCents: 50000,
+        paidCents: 0,
+        remainingCents: 50000,
+        invoiceRemainingCents: 50000,
+        groupCode: 'G2',
+        groupName: 'Grup 2',
+        invoiceGroupCount: 1,
+      },
+    ],
+  };
+}
+
+test('FIFO özeti açık/kısmi faturaları, kovaları ve grupları hesaplar', () => {
+  const report = toPublicFifoReport(aggregateFifo({
+    customers: [aggregateFixture()],
+    threshold: 30,
+    asOf: AS_OF,
+    database: 'TESTDB',
+    branch: 3,
+    movementCount: 3,
+  }));
+
+  assert.equal(report.threshold, 30);
+  assert.equal(report.bucketsMeta.length, 6);
+  assert.equal(report.summary.totalDebt, 1000);
+  assert.equal(report.summary.openTotal, 500);
+  assert.equal(report.summary.partialTotal, 500);
+  assert.equal(report.summary.overdue, 500);
+  assert.equal(report.summary.overdueCustomerCount, 1);
+  assert.equal(report.summary.invoiceCount, 2);
+  assert.equal(report.summary.openInvoiceCount, 1);
+  assert.equal(report.summary.partialInvoiceCount, 1);
+  assert.equal(report.summary.groupCount, 2);
+  assert.equal(report.summary.buckets.b0, 500);
+  assert.equal(report.summary.buckets.b3, 500);
+
+  const g1 = report.groups.find((group) => group.groupCode === 'G1');
+  const g2 = report.groups.find((group) => group.groupCode === 'G2');
+  assert.equal(g1.totalDebt, 300);
+  assert.equal(g1.overdue, 300);
+  assert.equal(g1.partialTotal, 300);
+  assert.equal(g2.totalDebt, 700);
+  assert.equal(g2.openTotal, 500);
+  assert.equal(g2.partialTotal, 200);
+
+  const customer = report.customers[0];
+  assert.equal(customer.totalDebt, 1000);
+  assert.equal(customer.invoiceCount, 2);
+  assert.equal(customer.groupCount, 2);
+  assert.equal(customer.invoices.length, 3);
+  assert.equal(customer.invoices[0].status, 'partial');
+});
+
+test('FIFO özeti filtreleri özet ve grup toplamlarına uygular', () => {
+  const report = toPublicFifoReport(aggregateFifo({
+    customers: [aggregateFixture()],
+    threshold: 30,
+    asOf: AS_OF,
+    filters: { group: 'G1' },
+  }));
+
+  assert.equal(report.summary.totalDebt, 300);
+  assert.equal(report.summary.partialTotal, 300);
+  assert.equal(report.summary.openTotal, 0);
+  assert.equal(report.summary.invoiceCount, 1);
+  assert.equal(report.summary.groupCount, 1);
+  assert.equal(report.customers.length, 1);
+  assert.equal(report.customers[0].invoices.length, 1);
+  assert.deepEqual(report.groups.map((group) => group.groupCode), ['G1']);
+});

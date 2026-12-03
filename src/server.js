@@ -23,6 +23,7 @@ const { startScheduler, stopScheduler } = require('./services/scheduler');
 const authRoutes = require('./routes/auth');
 const pageRoutes = require('./routes/pages');
 const agingApi = require('./routes/api-aging');
+const agingFifoApi = require('./routes/api-aging-fifo');
 const representativesApi = require('./routes/api-representatives');
 const dealerRevenueApi = require('./routes/api-dealer-revenue');
 const ledgerApi = require('./routes/api-ledger');
@@ -104,6 +105,7 @@ app.use(requirePasswordChanged);
 
 app.use(authRoutes);
 app.use(pageRoutes);
+app.use('/api/aging-fifo', agingFifoApi);
 app.use('/api/aging', agingApi);
 app.use('/api/representatives', representativesApi);
 app.use('/api/dealer-revenue', dealerRevenueApi);

@@ -1,0 +1,191 @@
+<%
+  const canExport = can('aging.export');
+%>
+<div class="page-head">
+  <div>
+    <h2>FIFO Cari Yaşlandırma</h2>
+    <p class="muted">
+      Direkt FIFO · Açık ve kısmi ödenmiş faturalar stok grubuna göre · Fatura tarihine göre · Tutarlar TL
+    </p>
+  </div>
+  <div class="page-actions">
+    <button type="button" class="btn btn-primary" id="refreshFifo">
+      <span class="btn-icon">↻</span> Verileri Yenile
+    </button>
+    <% if (canExport) { %>
+      <a class="btn btn-ghost" id="exportFifo" href="/api/aging-fifo/export.xlsx">Excel İndir</a>
+    <% } %>
+  </div>
+</div>
+
+<div class="alert alert-info compact-alert">
+  <strong>Direkt FIFO:</strong> Tahsilatlar en eski faturadan başlanarak dağıtılır; aynı gün birebir
+  fatura/tahsilat eşleştirmesi yapılmaz. Çok gruplu faturaların kalanı, stok kalem tutarlarına göre
+  grup kodlarına paylaştırılır.
+</div>
+
+<div class="kpi-grid fifo-kpis">
+  <article class="kpi-card">
+    <span class="kpi-label">Toplam Açık Borç</span>
+    <strong class="kpi-value" id="fifoKpiTotal">—</strong>
+    <span class="kpi-sub" id="fifoKpiTotalSub">Hesaplanıyor…</span>
+  </article>
+  <article class="kpi-card kpi-danger">
+    <span class="kpi-label" id="fifoOverdueLabel">30+ Gün Gecikmiş</span>
+    <strong class="kpi-value" id="fifoKpiOverdue">—</strong>
+    <span class="kpi-sub" id="fifoKpiOverdueSub">Hesaplanıyor…</span>
+  </article>
+  <article class="kpi-card">
+    <span class="kpi-label" id="fifoOverdueCustomerLabel">30+ Borçlu Cari</span>
+    <strong class="kpi-value" id="fifoKpiOverdueCustomers">—</strong>
+    <span class="kpi-sub" id="fifoKpiCustomerSub">Hesaplanıyor…</span>
+  </article>
+  <article class="kpi-card">
+    <span class="kpi-label">Tamamen Açık</span>
+    <strong class="kpi-value" id="fifoKpiOpen">—</strong>
+    <span class="kpi-sub" id="fifoKpiOpenSub">Hiç ödeme yapılmamış faturalar</span>
+  </article>
+  <article class="kpi-card kpi-muted">
+    <span class="kpi-label">Kısmi Ödenmiş</span>
+    <strong class="kpi-value" id="fifoKpiPartial">—</strong>
+    <span class="kpi-sub" id="fifoKpiPartialSub">Kalan tutarı olan kısmi faturalar</span>
+  </article>
+</div>
+
+<div class="card filter-card">
+  <div class="bucket-row fifo-buckets" id="fifoBucketRow">
+    <button type="button" class="bucket-chip active" data-bucket="">
+      <span>Tümü</span>
+      <strong id="fifoBucketAll">—</strong>
+    </button>
+  </div>
+
+  <div class="filters">
+    <label class="field field-inline">
+      <span>Rapor Tarihi</span>
+      <input type="date" id="fifoAsOf" value="<%= today %>">
+    </label>
+    <label class="field field-inline">
+      <span>Gecikme Eşiği (gün)</span>
+      <input type="number" id="fifoThreshold" min="1" max="3650" step="1" value="<%= defaultThreshold %>">
+    </label>
+    <label class="field field-inline">
+      <span>Stok Grubu</span>
+      <select id="fifoGroup">
+        <option value="">Tümü</option>
+      </select>
+    </label>
+    <label class="field field-inline">
+      <span>Durum</span>
+      <select id="fifoStatus">
+        <option value="">Tümü</option>
+        <option value="open">Tamamen Açık</option>
+        <option value="partial">Kısmi Ödenmiş</option>
+      </select>
+    </label>
+    <label class="field field-inline">
+      <span>Ara</span>
+      <input type="search" id="fifoSearch" placeholder="Cari, belge, grup veya temsilci">
+    </label>
+    <label class="check">
+      <input type="checkbox" id="fifoOnlyOverdue">
+      <span id="fifoOnlyOverdueLabel">Yalnızca 30+ gecikmiş</span>
+    </label>
+    <button type="button" class="btn btn-ghost btn-sm" id="fifoReset">Filtreleri Temizle</button>
+  </div>
+
+  <div class="filter-meta">
+    <span id="fifoMeta">Veriler yükleniyor…</span>
+  </div>
+</div>
+
+<div class="card">
+  <div class="tabs">
+    <button type="button" class="tab active" data-fifo-tab="invoices">Fatura Detayı</button>
+    <button type="button" class="tab" data-fifo-tab="groups">Grup Özeti</button>
+    <button type="button" class="tab" data-fifo-tab="customers">Cari Özeti</button>
+  </div>
+
+  <div class="tab-panel" data-fifo-panel="invoices">
+    <div class="table-toolbar">
+      <div>
+        <strong id="fifoInvoiceCount">0 fatura</strong>
+        <span class="muted" id="fifoInvoiceSummary"></span>
+      </div>
+      <div class="toolbar-note">
+        <span class="dot dot-green"></span> Tamamen açık
+        <span class="dot dot-red"></span> Kısmi ödenmiş / eşik üstü
+        <span class="muted">· Çok gruplu faturalarda kalan tutar grup payı olarak gösterilir</span>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table compact fifo-invoice-table">
+        <thead>
+          <tr>
+            <th>Cari</th>
+            <th>Stok Grubu</th>
+            <th>Fatura Tarihi</th>
+            <th>Belge No</th>
+            <th>Durum</th>
+            <th class="num">Fatura Tutarı</th>
+            <th class="num">Ödenen</th>
+            <th class="num">Kalan (Grup Payı)</th>
+            <th class="num">Gün</th>
+            <th>Kova</th>
+            <th class="num" id="fifoOverdueColumn">30+ Gecikmiş</th>
+          </tr>
+        </thead>
+        <tbody id="fifoInvoiceBody">
+          <tr><td colspan="11" class="empty-state">Veriler yükleniyor…</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="pagination" id="fifoPagination">
+      <span class="muted" id="fifoPageInfo"></span>
+      <button type="button" class="btn btn-ghost btn-sm" id="fifoPrev">Önceki</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="fifoNext">Sonraki</button>
+    </div>
+  </div>
+
+  <div class="tab-panel hidden" data-fifo-panel="groups">
+    <div class="table-toolbar">
+      <div>
+        <strong id="fifoGroupCount">0 grup</strong>
+        <span class="muted" id="fifoGroupSummary"></span>
+      </div>
+      <div class="toolbar-note">
+        <span class="muted">Gruba tıklayarak fatura detayını filtreleyin</span>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table compact fifo-group-table">
+        <thead><tr id="fifoGroupHead"></tr></thead>
+        <tbody id="fifoGroupBody">
+          <tr><td colspan="8" class="empty-state">Veriler yükleniyor…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="tab-panel hidden" data-fifo-panel="customers">
+    <div class="table-toolbar">
+      <div>
+        <strong id="fifoCustomerCount">0 cari</strong>
+        <span class="muted" id="fifoCustomerSummary"></span>
+      </div>
+      <div class="toolbar-note">
+        <span class="muted">Cariye tıklayarak fatura detayını filtreleyin</span>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table compact fifo-customer-table">
+        <thead><tr id="fifoCustomerHead"></tr></thead>
+        <tbody id="fifoCustomerBody">
+          <tr><td colspan="12" class="empty-state">Veriler yükleniyor…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script src="/public/js/aging-fifo.js" defer></script>

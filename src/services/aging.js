@@ -141,8 +141,16 @@ function matchExactSameDay(dayDebits, dayCredits, toleranceCents, matches) {
  * Bir müşterinin hareketlerini yaşlandırır.
  * Tüm tutarlar kuruş (integer) cinsindendir.
  */
-function computeCustomer({ customer, movements, asOf, toleranceCents = 0, includePrepaid = false }) {
+function computeCustomer({
+  customer,
+  movements,
+  asOf,
+  toleranceCents = 0,
+  includePrepaid = false,
+  matchSameDay = true,
+}) {
   const prepaidIncluded = toBoolean(includePrepaid, false);
+  const sameDayMatching = toBoolean(matchSameDay, true);
   const debits = [];
   const credits = [];
   const matches = [];
@@ -213,8 +221,9 @@ function computeCustomer({ customer, movements, asOf, toleranceCents = 0, includ
 
     // Varsayılan modda sadece tutarı birebir aynı olan aynı gün fatura/tahsilat
     // çiftleri eşleşir ve FIFO havuzuna dahil edilmez. Peşin faturalar dahil
-    // edildiğinde bu eşleştirme yapılmaz; tahsilat normal FIFO akışına girer.
-    if (!prepaidIncluded && dayDebits.length) {
+    // edildiğinde veya direkt FIFO modunda bu eşleştirme yapılmaz; tahsilat
+    // normal FIFO akışına girer.
+    if (sameDayMatching && !prepaidIncluded && dayDebits.length) {
       matchExactSameDay(dayDebits, dayCredits, toleranceCents, matches);
     }
 

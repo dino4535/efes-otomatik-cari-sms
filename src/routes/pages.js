@@ -57,6 +57,15 @@ router.get('/aging', requirePermission('aging.view'), async (req, res) => {
   });
 });
 
+router.get('/fifo-yaslandirma', requirePermission('aging.view'), async (req, res) => {
+  return renderPage(res, 'aging-fifo', {
+    layout: 'layout',
+    title: 'FIFO Cari Yaşlandırma',
+    today: todayInIstanbul(),
+    defaultThreshold: getSettingNumber('aging.overdue_days', 30),
+  });
+});
+
 router.get('/temsilciler', requirePermission('representatives.view'), async (req, res) => {
   return renderPage(res, 'representatives', {
     layout: 'layout',
