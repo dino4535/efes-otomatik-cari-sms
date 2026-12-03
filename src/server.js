@@ -34,6 +34,7 @@ const smsApi = require('./routes/api-sms');
 const auditApi = require('./routes/api-audit');
 
 const app = express();
+const ASSET_VERSION = process.env.ASSET_VERSION || String(Date.now());
 
 app.disable('x-powered-by');
 app.set('view engine', 'ejs');
@@ -91,6 +92,7 @@ app.use((req, res, next) => {
   res.locals.branch = getSettingNumber('app.branch', config.branch);
   res.locals.erpDatabase = getErpConfig().database;
   res.locals.appEnv = config.env;
+  res.locals.assetVersion = ASSET_VERSION;
   res.locals.title = '';
   res.locals.flash = null;
   res.locals.csrfToken = '';
