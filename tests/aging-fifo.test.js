@@ -10,6 +10,8 @@ const {
   aggregateFifo,
   toPublicFifoReport,
   normalizeThreshold,
+  resolveGroupFallbackDatabase,
+  resolveStockGroupData,
   UNGROUPED,
 } = require('../src/services/agingFifo');
 
@@ -108,6 +110,54 @@ test('tek grup negatifken diğer grup tüm kalanı alır', () => {
   ]);
 
   assert.deepEqual(shares, [{ groupCode: 'G1', cents: 10000 }]);
+});
+
+test('grup fallback veritabanı yalnızca BERMER için DINO döner', () => {
+  assert.equal(resolveGroupFallbackDatabase('BERMER2026'), 'DINO2026');
+  assert.equal(resolveGroupFallbackDatabase('bermer2026'), 'DINO2026');
+  assert.equal(resolveGroupFallbackDatabase('DINO2026'), '');
+  assert.equal(resolveGroupFallbackDatabase('TEST2026'), '');
+  assert.equal(resolveGroupFallbackDatabase(''), '');
+});
+
+test('BERMER grup boşsa DINO grubu, doluysa BERMER grubu kullanılır', () => {
+  const { stockGroupMap, groupNames } = resolveStockGroupData({
+    branch: 0,
+    stockRows: [
+      { STOK_KODU: 'A', GRUP_KODU: '01', SUBE_KODU: 0 },
+      { STOK_KODU: 'B', GRUP_KODU: '', SUBE_KODU: 0 },
+      { STOK_KODU: 'C', GRUP_KODU: '', SUBE_KODU: 0 },
+      { STOK_KODU: 'E', GRUP_KODU: '', SUBE_KODU: 0 },
+      { STOK_KODU: 'E', GRUP_KODU: '03', SUBE_KODU: -1 },
+    ],
+    groupRows: [
+      { GRUP_KOD: '01', GRUP_ISIM: 'DEPOZITO', SUBE_KODU: 0 },
+      { GRUP_KOD: '02', GRUP_ISIM: '', SUBE_KODU: 0 },
+    ],
+    fallbackStockRows: [
+      { STOK_KODU: 'A', GRUP_KODU: '04', SUBE_KODU: -1 },
+      { STOK_KODU: 'B', GRUP_KODU: '02', SUBE_KODU: -1 },
+      { STOK_KODU: 'C', GRUP_KODU: '', SUBE_KODU: -1 },
+      { STOK_KODU: 'D', GRUP_KODU: '05', SUBE_KODU: 6 },
+      { STOK_KODU: 'F', GRUP_KODU: '02', SUBE_KODU: -1 },
+      { STOK_KODU: 'F', GRUP_KODU: '99', SUBE_KODU: 6 },
+    ],
+    fallbackGroupRows: [
+      { GRUP_KOD: '01', GRUP_ISIM: 'BOZUK IADE', SUBE_KODU: -1 },
+      { GRUP_KOD: '02', GRUP_ISIM: 'EFES-BIRA', SUBE_KODU: -1 },
+      { GRUP_KOD: '05', GRUP_ISIM: 'DISTILE', SUBE_KODU: 6 },
+    ],
+  });
+
+  assert.equal(stockGroupMap.get('A'), '01');
+  assert.equal(stockGroupMap.get('B'), '02');
+  assert.equal(stockGroupMap.get('C'), '');
+  assert.equal(stockGroupMap.get('D'), '05');
+  assert.equal(stockGroupMap.get('E'), '03');
+  assert.equal(stockGroupMap.get('F'), '02');
+  assert.equal(groupNames.get('01'), 'DEPOZITO');
+  assert.equal(groupNames.get('02'), 'EFES-BIRA');
+  assert.equal(groupNames.get('05'), 'DISTILE');
 });
 
 test('direkt FIFO aynı gün birebir eşleştirme yapmadan eski faturayı kapatır', () => {

@@ -236,8 +236,11 @@
     if (!state.data) return;
     const data = state.data;
     const bucketLabels = data.bucketsMeta.map((bucket) => bucket.label).join(' · ');
+    const groupSource = data.groupFallbackDatabase
+      ? ` · Eksik gruplar: ${data.groupFallbackDatabase}`
+      : '';
     els.meta.textContent =
-      `Veritabanı: ${data.database} · Şube: ${data.branch} · Rapor tarihi: ${App.formatDate(data.asOf)} · `
+      `Veritabanı: ${data.database} · Şube: ${data.branch}${groupSource} · Rapor tarihi: ${App.formatDate(data.asOf)} · `
       + `Eşik: ${data.threshold}+ gün · Kovalar: ${bucketLabels} · `
       + `${App.number(data.movementCount)} hareket / ${App.number(data.customerCount)} cari · `
       + `Son hesaplama: ${App.formatDateTime(data.generatedAt)}`;

@@ -448,9 +448,10 @@ function buildAgingFifoWorkbook(data) {
     `Rapor Tarihi: ${formatDateOnly(data.asOf)}`,
     `Veritabanı: ${data.database || ''}`,
     `Şube: ${data.branch}`,
+    data.groupFallbackDatabase ? `Grup Tamamlama: ${data.groupFallbackDatabase}` : '',
     `Gecikme Eşiği: ${data.threshold}+ gün`,
     `Yöntem: Direkt FIFO (aynı gün birebir eşleştirme yok)`,
-  ].join('   |   ');
+  ].filter(Boolean).join('   |   ');
 
   buildGroupSheet(workbook, data, meta);
   buildCustomerSheet(workbook, data, meta);

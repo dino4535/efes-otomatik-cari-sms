@@ -427,17 +427,18 @@ async function getInvoiceGroupLines({ branch, asOf, database }) {
   }));
 }
 
-async function getStockMaster({ branch, database }) {
+async function getStockMaster({ branch, database, allBranches = false }) {
   const pool = await getPool({ database });
   const request = pool.request();
-  request.input('branch', sql.SmallInt, branch);
+  if (!allBranches) request.input('branch', sql.SmallInt, branch);
   const result = await request.query(`
     SELECT
       STOK_KODU,
       CONVERT(varbinary(100), GRUP_KODU) AS GRUP_KODU_BYTES,
       SUBE_KODU
     FROM TBLSTSABIT WITH (NOLOCK)
-    WHERE SUBE_KODU IN (@branch, -1)
+    ${allBranches ? '' : 'WHERE SUBE_KODU IN (@branch, -1)'}
+    ORDER BY STOK_KODU, SUBE_KODU
   `);
   return result.recordset.map(({ GRUP_KODU_BYTES, ...row }) => ({
     ...row,
@@ -445,17 +446,18 @@ async function getStockMaster({ branch, database }) {
   }));
 }
 
-async function getStockGroups({ branch, database }) {
+async function getStockGroups({ branch, database, allBranches = false }) {
   const pool = await getPool({ database });
   const request = pool.request();
-  request.input('branch', sql.SmallInt, branch);
+  if (!allBranches) request.input('branch', sql.SmallInt, branch);
   const result = await request.query(`
     SELECT
       CONVERT(varbinary(100), GRUP_KOD) AS GRUP_KOD_BYTES,
       CONVERT(varbinary(200), GRUP_ISIM) AS GRUP_ISIM_BYTES,
       SUBE_KODU
     FROM TBLSTGRUP WITH (NOLOCK)
-    WHERE SUBE_KODU IN (@branch, -1)
+    ${allBranches ? '' : 'WHERE SUBE_KODU IN (@branch, -1)'}
+    ORDER BY GRUP_KOD, SUBE_KODU
   `);
   return result.recordset.map(({ GRUP_KOD_BYTES, GRUP_ISIM_BYTES, ...row }) => ({
     ...row,

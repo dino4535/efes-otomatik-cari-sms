@@ -21,6 +21,8 @@ const MAX_CACHE_ENTRIES = 20;
 const MAX_THRESHOLD = 3650;
 const DEFAULT_THRESHOLD = 30;
 const UNGROUPED = '(Grupsuz)';
+const DINO_DATABASE = 'DINO2026';
+const BERMER_DATABASE = 'BERMER2026';
 
 const BASE_BUCKETS = [
   { min: 0, max: 14 },
@@ -134,36 +136,112 @@ function byRowDateThenBelgeThenGroup(a, b) {
     || a.groupCode.localeCompare(b.groupCode, 'tr');
 }
 
-function buildStockGroupMap(rows, branch) {
+function stockRowScore(row, branch, preferGlobal) {
+  const sube = Number(row.sube);
+  const hasGroup = Boolean(row.groupCode);
+  if (preferGlobal) {
+    if (hasGroup) return sube === -1 ? 40 : 30;
+    return sube === -1 ? 10 : 0;
+  }
+  if (hasGroup) return sube === branch ? 40 : (sube === -1 ? 30 : 20);
+  return sube === branch ? 10 : 0;
+}
+
+function pickBestStockRow(current, candidate, branch, preferGlobal) {
+  if (!current) return candidate;
+  const candidateScore = stockRowScore(candidate, branch, preferGlobal);
+  const currentScore = stockRowScore(current, branch, preferGlobal);
+  if (candidateScore > currentScore) return candidate;
+  if (candidateScore === currentScore && candidate.sube < current.sube) return candidate;
+  return current;
+}
+
+function buildStockGroupMap(rows, branch, { preferGlobal = false } = {}) {
   const map = new Map();
   for (const row of rows) {
     const stockCode = String(row.STOK_KODU || '').trim();
     if (!stockCode) continue;
-    const sube = Number(row.SUBE_KODU);
-    const current = map.get(stockCode);
-    if (!current || (current.sube !== branch && sube === branch)) {
-      map.set(stockCode, {
-        groupCode: String(row.GRUP_KODU || '').trim(),
-        sube,
-      });
-    }
+    const candidate = {
+      groupCode: String(row.GRUP_KODU || '').trim(),
+      sube: Number(row.SUBE_KODU),
+    };
+    map.set(stockCode, pickBestStockRow(map.get(stockCode), candidate, branch, preferGlobal));
   }
   return new Map([...map.entries()].map(([code, value]) => [code, value.groupCode]));
 }
 
-function buildGroupNameMap(rows, branch) {
+function groupNameRowScore(row, branch, preferGlobal) {
+  const sube = Number(row.sube);
+  const hasName = Boolean(row.name);
+  if (preferGlobal) {
+    if (hasName) return sube === -1 ? 40 : 30;
+    return sube === -1 ? 10 : 0;
+  }
+  if (hasName) return sube === branch ? 40 : (sube === -1 ? 30 : 20);
+  return sube === branch ? 10 : 0;
+}
+
+function pickBestGroupNameRow(current, candidate, branch, preferGlobal) {
+  if (!current) return candidate;
+  const candidateScore = groupNameRowScore(candidate, branch, preferGlobal);
+  const currentScore = groupNameRowScore(current, branch, preferGlobal);
+  if (candidateScore > currentScore) return candidate;
+  if (candidateScore === currentScore && candidate.sube < current.sube) return candidate;
+  return current;
+}
+
+function buildGroupNameMap(rows, branch, { preferGlobal = false } = {}) {
   const map = new Map();
   for (const row of rows) {
     const code = String(row.GRUP_KOD || '').trim();
     if (!code) continue;
-    const sube = Number(row.SUBE_KODU);
-    const name = String(row.GRUP_ISIM || '').trim();
-    const current = map.get(code);
-    if (!current || (current.sube !== branch && sube === branch)) {
-      map.set(code, { name: name || code, sube });
-    }
+    const candidate = {
+      name: String(row.GRUP_ISIM || '').trim(),
+      sube: Number(row.SUBE_KODU),
+    };
+    map.set(code, pickBestGroupNameRow(map.get(code), candidate, branch, preferGlobal));
   }
   return new Map([...map.entries()].map(([code, value]) => [code, value.name]));
+}
+
+function mergeStockGroupMaps(primary, fallback) {
+  const merged = new Map(primary);
+  for (const [stockCode, groupCode] of fallback) {
+    if (!merged.get(stockCode)) merged.set(stockCode, groupCode);
+  }
+  return merged;
+}
+
+function mergeGroupNameMaps(primary, fallback) {
+  const merged = new Map(primary);
+  for (const [code, name] of fallback) {
+    if (!merged.get(code) && name) merged.set(code, name);
+  }
+  return merged;
+}
+
+function resolveGroupFallbackDatabase(database) {
+  return String(database || '').trim().toUpperCase() === BERMER_DATABASE
+    ? DINO_DATABASE
+    : '';
+}
+
+function resolveStockGroupData({
+  stockRows = [],
+  groupRows = [],
+  fallbackStockRows = [],
+  fallbackGroupRows = [],
+  branch = 0,
+}) {
+  const stockGroupMap = mergeStockGroupMaps(
+    buildStockGroupMap(stockRows, branch),
+    buildStockGroupMap(fallbackStockRows, branch, { preferGlobal: true }),
+  );
+  const groupNames = mergeGroupNameMaps(
+    buildGroupNameMap(groupRows, branch),
+    buildGroupNameMap(fallbackGroupRows, branch, { preferGlobal: true }),
+  );
+  return { stockGroupMap, groupNames };
 }
 
 function buildInvoiceGroupMap(lineRows, stockGroupMap) {
@@ -310,6 +388,7 @@ function aggregateFifo({
   asOf,
   database = '',
   branch = 0,
+  groupFallbackDatabase = '',
   customerType = 'A',
   movementCount = 0,
   filters = {},
@@ -505,6 +584,7 @@ function aggregateFifo({
     generatedAt: new Date().toISOString(),
     database,
     branch,
+    groupFallbackDatabase,
     customerType,
     threshold: normalizeThreshold(threshold),
     movementCount,
@@ -594,6 +674,7 @@ function toPublicFifoReport(data) {
     generatedAt: data.generatedAt,
     database: data.database,
     branch: data.branch,
+    groupFallbackDatabase: data.groupFallbackDatabase || '',
     customerType: data.customerType,
     threshold: data.threshold,
     movementCount: data.movementCount,
@@ -649,16 +730,28 @@ async function getBaseAgingFifo(options = {}) {
     return cached.data;
   }
 
-  const [movements, customers, lineRows, stockRows, groupRows] = await Promise.all([
+  const groupFallbackDatabase = resolveGroupFallbackDatabase(database);
+  const [movements, customers, lineRows, stockRows, groupRows, fallbackStockRows, fallbackGroupRows] = await Promise.all([
     getAgingMovements({ branch, asOf, customerType, database }),
     getCustomers({ branch, customerType, database }),
     getInvoiceGroupLines({ branch, asOf, database }),
     getStockMaster({ branch, database }),
     getStockGroups({ branch, database }),
+    groupFallbackDatabase
+      ? getStockMaster({ database: groupFallbackDatabase, allBranches: true })
+      : Promise.resolve([]),
+    groupFallbackDatabase
+      ? getStockGroups({ database: groupFallbackDatabase, allBranches: true })
+      : Promise.resolve([]),
   ]);
 
-  const stockGroupMap = buildStockGroupMap(stockRows, branch);
-  const groupNames = buildGroupNameMap(groupRows, branch);
+  const { stockGroupMap, groupNames } = resolveStockGroupData({
+    stockRows,
+    groupRows,
+    fallbackStockRows,
+    fallbackGroupRows,
+    branch,
+  });
   const invoiceGroups = buildInvoiceGroupMap(lineRows, stockGroupMap);
 
   const movementsByCustomer = new Map();
@@ -688,6 +781,7 @@ async function getBaseAgingFifo(options = {}) {
     database,
     branch,
     customerType,
+    groupFallbackDatabase,
     movementCount: movements.length,
     customers: computedCustomers,
   };
@@ -746,6 +840,7 @@ async function getAgingFifo(options = {}) {
     asOf: base.asOf,
     database: base.database,
     branch: base.branch,
+    groupFallbackDatabase: base.groupFallbackDatabase,
     customerType: base.customerType,
     movementCount: base.movementCount,
     filters,
@@ -771,5 +866,9 @@ module.exports = {
   aggregateFifo,
   toPublicFifoReport,
   normalizeThreshold,
+  resolveGroupFallbackDatabase,
+  resolveStockGroupData,
+  buildStockGroupMap,
+  buildInvoiceGroupMap,
   UNGROUPED,
 };
